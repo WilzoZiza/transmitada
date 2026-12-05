@@ -254,6 +254,19 @@ prints; log `MOUSE` e `[mouse]`), `theater`, `picker`, `livepicker`, `settings`,
   `artifactName` `Transmitada-Setup-X.exe` (o relançador da 1.3 espera o processo `Transmitada-Setup*` terminar antes de
   reabrir o app). Repositório continua `WilzoZiza/transmitada`. Códigos de tema saem `TRANSMIT-TEMA:` e os antigos
   `TRANSMITADA-TEMA:` ainda entram. Não renomear nada disso sem pensar na atualização de quem está na versão antiga.
+- Transmit ↔ Rustmit (próxima versão: Transmit 1.4.6 / Rustmit 1.0.5): o Rustmit (branch `rustmit`, repositório
+  WilzoZiza/rustmit, `%APPDATA%\Rustmit`) é este app com o motor em Rust, instalado à parte. **Um app entra no servidor
+  do outro**: `server/server.js` é **igual nas duas branches** (aqui também tem o `plainProduce`/`plainStats` e a
+  feature `plain` do motor leve do Rustmit, sem usar): mudou o servidor numa, leva para a outra no mesmo commit. Cada
+  app só usa o que o servidor anuncia em `features` e cai para o modo antigo sem a feature. Mesmo PC (mesmas portas
+  7000/40000): se as portas já estão ocupadas ao hospedar, o `startHosting` devolve `busy` { port, other, passwords }
+  (a senha vem do `settings.json` do outro app, `OTHER` no `main.js`: aqui = Rustmit, no Rustmit = Transmitada/Transmit;
+  perfil de teste olha o perfil de mesmo nome) e o `joinLocalServer` (`session.ts`) confere com `peek` e entra em
+  `127.0.0.1:<porta>` como dono, sem o cartão "Seu servidor". Apelido que já está na sala vira "apelido (Transmit)"
+  (com o mesmo apelido um app esconde a transmissão do outro como "sua"); `sharedNick` guarda o apelido de verdade
+  para trocar de sala. `hostEnabled` continua ligado: na próxima vez hospeda ou entra de novo. Autotest `hostjoin`
+  (com o outro app hospedando no mesmo `--profile` e `TRANSMITADA_HOST_TEST=1` + `TRANSMITADA_HOST_PORT`/`_RTC`
+  iguais): loga `JUNTO` e transmite.
 - Jogar junto (Transmit 1.4.2+ / Rustmit 1.0.1+, feature `pad` do servidor): quem assiste pede ("Pedir para jogar" no painel "Na sala"),
   quem transmite libera na faixa "Jogar junto" do `LivePanel` (ou no aviso) e cada pessoa liberada vira um controle de
   Xbox 360 virtual no PC de quem transmite (`PadHelper pad` = o exe em Rust do Rustmit copiado só para isto: `engine/`, `npm run build:pad` → `resources/pad-helper`; crate `vigem-client`; precisa do driver **ViGEmBus**
