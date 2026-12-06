@@ -44,7 +44,8 @@ ninguém: veja o [GUIA-SERVIDOR.md](GUIA-SERVIDOR.md).
 ## Histórico de versões
 | Versão | O que mudou |
 |---|---|
-| **1.4.0** | Novo nome: Transmit. Mixer de quem assiste (volume de cada app), sons de aviso começando em 5% e pacote de sons opcional. |
+| **1.5.0** | Modo leve (era o Rustmit): a tela vai direto da placa de vídeo e o app usa bem menos processador. Mouse separado no Jogar junto (beta). |
+| 1.4.0 | Novo nome: Transmit. Mixer de quem assiste (volume de cada app), sons de aviso começando em 5% e pacote de sons opcional. |
 | 1.3.0 | Novidades de cada versão no menu, seletor de salas ativas e cursor de jogo só no que está sendo transmitido. Modo Bapo removido. |
 | 1.2.2 | Aviso de atualização pronta com o app na bandeja. |
 | 1.2.1 | Some a seta parada no meio do jogo e cada um escolhe o próprio ícone. |
