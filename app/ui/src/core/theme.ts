@@ -18,6 +18,8 @@ export const THEMES: Record<string, any> = {
   amoled:    { name: "AMOLED",     bg: "#000000", bg2: "#050505", panel: "#0c0c0c", panel2: "#161616", panel3: "#222222", line: "#1f1f1f", text: "#f2f2f2", muted: "#8a8a8a", go: "#b154d6", accent: "#8099fd", ...BASE },
   ameixa:    { name: "Ameixa",     bg: "#151019", bg2: "#1b1420", panel: "#221a29", panel2: "#2e2337", panel3: "#3a2d46", line: "#3a2d46", text: "#efe7f5", muted: "#a596b3", go: "#c0569b", accent: "#a78bfa", ...BASE },
   edgerunner:{ name: "Edgerunner", bg: "#07050d", bg2: "#0d0918", panel: "#120c20", panel2: "#1a1230", panel3: "#261a44", line: "#2a2347", text: "#e9f6ff", muted: "#8fa6c0", go: "#f7e43a", accent: "#5fe3f0", bad: "#ff2a6d", warn: "#f7e43a", ok: "#5fe3f0" },
+  // o tema do Rustmit (app que virou o "Modo leve"): verde da jaqueta + ciano do visor do personagem do logo dele
+  rustmit:   { name: "Rustmit",    bg: "#070b08", bg2: "#0b120d", panel: "#101a13", panel2: "#16251a", panel3: "#1f3424", line: "#1f3226", text: "#eef8ef", muted: "#93aa99", go: "#4fa83f", accent: "#22dfe2", bad: "#ff5a64", warn: "#fecf7a", ok: "#5fe39a" },
 };
 export const DEFAULT_LOOK = { corners: "round", radius: 1, scale: 1, font: "Segoe UI", bgImage: null as string | null, bgDim: 0.45, panelAlpha: 0.72, blur: 14 };
 export const FONTS = ["Segoe UI", "Segoe UI Variable Display", "Bahnschrift", "Trebuchet MS", "Verdana", "Tahoma", "Georgia", "Consolas", "Cascadia Code", "Comic Sans MS"];

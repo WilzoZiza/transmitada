@@ -54,9 +54,6 @@ function peek(room: SavedRoom, timeout = 4500): Promise<Omit<RoomStatus, "url" |
   });
 }
 
-// Confere a senha de um servidor sem entrar nele (e quem está lá)
-export const peekRoom = (server: string, password: string) => peek({ server, password, last: 0 });
-
 let refreshing: Promise<void> | null = null;
 export function refreshRooms() {
   if (refreshing) return refreshing;

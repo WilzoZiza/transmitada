@@ -10,7 +10,7 @@ import { avatarFromFile, setAvatar } from "./avatar";
 import { savedRooms } from "./rooms";
 import { playSound } from "./sounds";
 import { grantPad, askPad, leavePad, readPad } from "./pad";
-import { grantInput, leaveInput, cursors } from "./input";
+import { grantInput, leaveInput, cursors, hook } from "./input";
 
 const screens = async () => { const srcs = await T.getSources(); return { srcs, screens: srcs.filter((s: any) => s.type === "screen") }; };
 const firstLive = async () => { while (!get().lives.length) await sleep(500); return get().lives[0]; };
@@ -19,13 +19,7 @@ export async function runAutotest(kind: string) {
   if (!kind) return;
   try {
     if (kind === "fpsbench") return fpsBench();
-    if (kind === "hostjoin") {
-      // Hospedar com o outro app (Transmit ↔ Rustmit, mesmo --profile) já hospedando nas mesmas portas: tem que entrar
-      // no servidor dele (sem "Seu servidor", como dono, com o nome do app junto ao apelido se for o mesmo) e transmitir
-      log("JUNTO", get().host ? "hospedando (não achou outro servidor)" : `entrou no servidor que já estava ligado como ${conn.nick}`,
-        "| na sala:", get().users.map((u: any) => u.nick + (u.owner ? " (dono)" : "")).join(", "));
-    }
-    if (kind === "host" || kind === "hostserver" || kind === "hostjoin") {
+    if (kind === "host" || kind === "hostserver") {
       const { srcs, screens: sc } = await screens();
       const want = get().appInfo.autotestSrc === "window" ? srcs.find((s: any) => s.type === "window") : sc[0];
       log("fonte de teste:", want.type, want.name);
@@ -47,7 +41,9 @@ export async function runAutotest(kind: string) {
       }
     } else if (kind === "inputhost") {
       // Mouse e teclado, quem transmite: libera o mouse/teclado de todo mundo que entrar e mostra a faixa
-      // (com TRANSMITADA_INPUT_CAPTURE=1 as setas aparecem nos prints da tela; o helper loga em "[mouse]")
+      // (com TRANSMITADA_INPUT_CAPTURE=1 as setas aparecem nos prints da tela; o helper loga em "[mouse]").
+      // TRANSMITADA_INPUT_HOOK=1 liga o "Mouse separado" (o jogo no meio da tela recebe tudo; a seta real não mexe).
+      if (get().appInfo.autotestHook) await saveSettings({ inputHook: true });
       const { screens: sc } = await screens();
       await startLive(sc[0]);
       const done = new Set<string>();
@@ -56,6 +52,7 @@ export async function runAutotest(kind: string) {
         const v = get().live?.viewers || [];
         for (const x of v) if (!x.input && !done.has(x.id)) { done.add(x.id); log("MOUSE liberando", x.nick); await grantInput(x.id, true); }
         if (i === 8) { log("MOUSE na lista:", v.map(x => `${x.nick}=${x.input ? "sim" : "não"}`).join(" ")); await T.shot("mouse-host"); }
+        if (i === 14) log("MOUSE separado:", S().inputHook ? "ligado" : "desligado", "| jogo:", hook.game || "nenhum");
         if (i > 10 && !v.length) break;
       }
     } else if (kind === "inputview") {

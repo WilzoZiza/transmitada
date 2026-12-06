@@ -4,6 +4,10 @@ App desktop (Windows) para transmitir a tela para um grupo de amigos: até 4 tel
 resolução nativa até ~120 fps, servidor próprio (SFU) e atualização automática. Tudo em português do Brasil
 (interface, mensagens, commits e notas de versão).
 
+O antigo **Rustmit** (app separado com o motor em Rust: branch `rustmit`, repositório WilzoZiza/rustmit) virou o
+**Modo leve** daqui e deixou de existir: tudo o que ele tinha (helper em Rust, modo leve, mouse separado, tema) está
+nesta branch. A branch `rustmit` fica só como histórico; não há mais um segundo app para manter igual.
+
 ## Regras do dono do projeto
 - **Nunca publicar sem perguntar**: push no GitHub, release e envio do instalador só com ok explícito do usuário.
   Commit local pode.
@@ -27,7 +31,8 @@ resolução nativa até ~120 fps, servidor próprio (SFU) e atualização autom�
 | `app/ui/` | Interface React + Vite + Tailwind 4 + shadcn/Dice UI + Phosphor (build → `app/renderer-dist/`) |
 | `app/ui/src/core/` | Lógica sem tela: `conn` (WebSocket/login HMAC), `live` (transmitir, várias telas), `watch` (assistir, liga/desliga telas), `audio` (mixer), `session` (login, hospedar, seletor, atalho, update), `theme`, `settings`, `store` (zustand), `autotest` |
 | `app/ui/src/components/` | Telas; `components/ui/` são componentes do shadcn/Dice UI (copiados pelo CLI) |
-| `audio-helper/` | C# (.NET 8): `AudioHelper list` / `capture <pid>` — captura WASAPI por processo, PCM float32 48 kHz no stdout |
+| `engine/` | **Rust** (crate `windows`): gera o `AudioHelper.exe` usado pelo app. `list`/`watch`/`capture <pid>`/`cursor` (mesma linha de comando do antigo C#), `video` (modo leve: DXGI → H.264 da placa → RTP para o mediasoup), `pad` (controles virtuais) e `input` (setas e mouse/teclado de quem joga junto). `engine/hook/` = `transmit_hook.dll` (mouse separado: entra no jogo) |
+| `audio-helper/` | C# (.NET 8) antigo (até a 1.4.5), substituído pelo `engine/` (fica de referência; não vai mais para o instalador) |
 | `server/server.js` | Servidor (Node + mediasoup): login, presença, SFU. O app embute uma cópia (`app/embedded-server.js`, gerada no build) |
 | `server/deploy/install.sh` | Instalação numa VPS Ubuntu (ver `GUIA-SERVIDOR.md`) |
 
@@ -37,13 +42,12 @@ npm run build:renderer          # copia o server.js e compila a interface (vite)
 npx tsc --noEmit -p tsconfig.json   # checar tipos (os erros em components/ui/ podem ser ignorados)
 ./node_modules/electron/dist/electron.exe . --profile=teste   # rodar em perfil separado
 ```
-- Helper de áudio: `cd audio-helper && dotnet publish -c Release -o ../app/resources/audio-helper`
-  (feche instâncias do app antes: o .exe fica travado).
-- Controle virtual (Jogar junto): `npm run build:pad` (em `app/`; precisa do `cargo`) compila o `engine/` (Rust, o mesmo do
-  Rustmit) e copia como `app/resources/pad-helper/PadHelper.exe` (controles: `PadHelper pad`; mouse e teclado:
-  `PadHelper input`). Sem ele o instalador sai sem o Jogar junto.
-  Atenção: `resources/audio-helper` fica fora do git e é o mesmo na branch `rustmit` (lá é o exe em Rust): trocar de
-  branch pede publicar o C# de novo (aqui) ou `npm run build:engine` (lá).
+- Helper (Rust): `npm run build:engine` (em `app/`; precisa do `cargo` em `~/.cargo/bin`) compila o workspace `engine/`
+  e copia o `AudioHelper.exe` e a `transmit_hook.dll` para `app/resources/audio-helper` (feche instâncias do app antes:
+  o .exe fica travado). Sem ele o instalador sai sem áudio, modo leve e Jogar junto. Testes:
+  `cd engine && cargo test --release --workspace`. `app/resources/` fica fora do git: num checkout que ainda tem o C#
+  (até a 1.4.5) ou a `rustmit_hook.dll` da branch `rustmit`, rodar o `build:engine` de novo (a pasta `pad-helper` antiga
+  não é mais usada).
 - O repositório é LF: Python no Windows reescreve o arquivo inteiro com CRLF (abrir com `newline=""` ou em binário).
 - Instalador: gerar no **C:** (o D: já ficou cheio):
   `npx electron-builder --win nsis --publish never "-c.directories.output=$(cygpath -w "$LOCALAPPDATA")\transmitada-build"`
@@ -76,7 +80,12 @@ teclado: o `inputhost` libera todo mundo que entra; o `inputview` põe a seta no
 direito, roda, digita "oi", arrasta e sai; um 2º `inputview` com "2" no `TRANSMITADA_NICK` fica parado mais abaixo e
 os dois logam a seta do outro. Os cliques caem no meio do monitor principal: abrir antes uma janela de teste por cima
 (TopMost) que registra cliques/teclas. `TRANSMITADA_INPUT_CAPTURE=1` no host deixa as setas aparecerem na captura e nos
-prints; log `MOUSE` e `[mouse]`), `theater`, `picker`, `livepicker`, `settings`, `themeedit`, `home`, `fpsbench`, `hostserver`.
+prints; log `MOUSE` e `[mouse]`; `TRANSMITADA_INPUT_HOOK=1` no `inputhost` liga o "Mouse separado": no lugar da janela
+de teste, rodar o jogo falso `engine/target/release/examples/fakegame.exe <log> <segundos>` (`cargo build --release -p
+transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `theater`, `picker`, `livepicker`, `settings`, `themeedit`, `home`, `fpsbench`, `hostserver`.
+- O modo leve vem ligado: `host`/`multihost`/`restart`/`alter` num servidor local transmitem a tela principal por ele
+  (log `HOST ... Codec: H264 (modo leve: ...)`). Para testar o caminho do Chromium, desligar `nativeEngine` no settings do
+  perfil de teste; `TRANSMITADA_NATIVE=1` força o modo leve mesmo desligado.
 - Com `TRANSMITADA_AUTOTEST` a janela abre centralizada no monitor principal (o usuário usa o outro enquanto testa).
 - `TRANSMITADA_SHOT=<pasta>` salva prints (`T.shot("nome")` no autotest). `TRANSMITADA_ANIM=1` abre uma janela de
   animação para medir fps. `TRANSMITADA_UPDATE_URL` aponta o atualizador para um feed de teste
@@ -254,22 +263,9 @@ prints; log `MOUSE` e `[mouse]`), `theater`, `picker`, `livepicker`, `settings`,
   `artifactName` `Transmitada-Setup-X.exe` (o relançador da 1.3 espera o processo `Transmitada-Setup*` terminar antes de
   reabrir o app). Repositório continua `WilzoZiza/transmitada`. Códigos de tema saem `TRANSMIT-TEMA:` e os antigos
   `TRANSMITADA-TEMA:` ainda entram. Não renomear nada disso sem pensar na atualização de quem está na versão antiga.
-- Transmit ↔ Rustmit (próxima versão: Transmit 1.4.6 / Rustmit 1.0.5): o Rustmit (branch `rustmit`, repositório
-  WilzoZiza/rustmit, `%APPDATA%\Rustmit`) é este app com o motor em Rust, instalado à parte. **Um app entra no servidor
-  do outro**: `server/server.js` é **igual nas duas branches** (aqui também tem o `plainProduce`/`plainStats` e a
-  feature `plain` do motor leve do Rustmit, sem usar): mudou o servidor numa, leva para a outra no mesmo commit. Cada
-  app só usa o que o servidor anuncia em `features` e cai para o modo antigo sem a feature. Mesmo PC (mesmas portas
-  7000/40000): se as portas já estão ocupadas ao hospedar, o `startHosting` devolve `busy` { port, other, passwords }
-  (a senha vem do `settings.json` do outro app, `OTHER` no `main.js`: aqui = Rustmit, no Rustmit = Transmitada/Transmit;
-  perfil de teste olha o perfil de mesmo nome) e o `joinLocalServer` (`session.ts`) confere com `peek` e entra em
-  `127.0.0.1:<porta>` como dono, sem o cartão "Seu servidor". Apelido que já está na sala vira "apelido (Transmit)"
-  (com o mesmo apelido um app esconde a transmissão do outro como "sua"); `sharedNick` guarda o apelido de verdade
-  para trocar de sala. `hostEnabled` continua ligado: na próxima vez hospeda ou entra de novo. Autotest `hostjoin`
-  (com o outro app hospedando no mesmo `--profile` e `TRANSMITADA_HOST_TEST=1` + `TRANSMITADA_HOST_PORT`/`_RTC`
-  iguais): loga `JUNTO` e transmite.
-- Jogar junto (Transmit 1.4.2+ / Rustmit 1.0.1+, feature `pad` do servidor): quem assiste pede ("Pedir para jogar" no painel "Na sala"),
+- Jogar junto (Transmit 1.4.2+, feature `pad` do servidor): quem assiste pede ("Pedir para jogar" no painel "Na sala"),
   quem transmite libera na faixa "Jogar junto" do `LivePanel` (ou no aviso) e cada pessoa liberada vira um controle de
-  Xbox 360 virtual no PC de quem transmite (`PadHelper pad` = o exe em Rust do Rustmit copiado só para isto: `engine/`, `npm run build:pad` → `resources/pad-helper`; crate `vigem-client`; precisa do driver **ViGEmBus**
+  Xbox 360 virtual no PC de quem transmite (`AudioHelper pad`, `engine/src/pad.rs`; até a 1.4.5 era uma cópia do helper chamada `PadHelper.exe`; crate `vigem-client`; precisa do driver **ViGEmBus**
   instalado só nesse PC; sem ele o helper responde `nodriver` e a interface linka o download). Até 4 (o servidor dá os
   números 0..3 em `l.pads` e manda `pad` na lista `viewers`/`room`). Quem assiste lê o controle pela Gamepad API a cada
   4 ms (`core/pad.ts`, mapeamento "standard" → XInput, eixo Y invertido, passos de 64) e manda `pad { l, s }` **sem
@@ -287,8 +283,8 @@ prints; log `MOUSE` e `[mouse]`), `theater`, `picker`, `livepicker`, `settings`,
   o jogador 1: quem transmite precisa desconectar o próprio controle antes de liberar. Não confiar no `get_user_index`
   do ViGEm (respondeu 0 para dois controles ao mesmo tempo). **Confirmado num jogo** com 2 amigos pela internet
   (Transmit 1.4.2, 04/12/2026).
-- Jogar junto, números fixos (Transmit 1.4.3+ e Rustmit 1.0.2+, feature `padslot` do servidor): o "jogador N" da HUD é o índice N-1 do
-  XInput de verdade. O Windows dá a um controle novo o **menor índice livre**; o `PadHelper` (`plug` em `engine/src/pad.rs`)
+- Jogar junto, números fixos (Transmit 1.4.3+, feature `padslot` do servidor): o "jogador N" da HUD é o índice N-1 do
+  XInput de verdade. O Windows dá a um controle novo o **menor índice livre**; o helper (`plug` em `engine/src/pad.rs`)
   ocupa os índices livres antes do pedido com controles temporários, liga o de verdade e tira os temporários (testado
   com o driver real: pedir 3, 1, 2, tirar o 1 e pedir de novo cai sempre no número certo). O índice que ele ganhou é
   achado por uma assinatura no analógico direito (rx = 4321+n, ry = -4321, dentro da zona morta) lida pelo
@@ -301,10 +297,10 @@ prints; log `MOUSE` e `[mouse]`), `theater`, `picker`, `livepicker`, `settings`,
   novo com o mesmo apelido; "Parar de jogar"/"Tirar" não guardam. O último número de cada apelido fica em
   `settings.padSlots` (o "Liberar" do aviso usa ele se estiver livre). HUD: `PadStrip`/`PadSlot` no `LivePanel.tsx`
   (pontinho acende com o controle fora do repouso, `padActive`).
-- Mouse e teclado (próxima versão do Transmit e do Rustmit, feature `input` do servidor; **jogos simples**, não FPS): quem transmite libera cada pessoa
+- Mouse e teclado (Transmit 1.4.4+, feature `input` do servidor; **jogos simples**, não FPS): quem transmite libera cada pessoa
   na linha "Mouse e teclado" da faixa "Jogar junto" (`InputRow`, `grantInput`). Cada uma ganha uma **seta própria na cor
   dela, sem nome** (pedido do usuário; cor = `cursorColor(apelido)`, igual em todo mundo). No PC de quem transmite a seta é
-  uma janelinha layered por pessoa do `PadHelper input` (`engine/src/input.rs`; no Rustmit `AudioHelper input`), por cima de tudo, sem pegar clique e
+  uma janelinha layered por pessoa do `AudioHelper input` (`engine/src/input.rs`), por cima de tudo, sem pegar clique e
   **fora da captura** (`WDA_EXCLUDEFROMCAPTURE`); quem assiste desenha as setas dos outros por cima do vídeo
   (`RemoteCursors`, evento `cursor` do servidor) e vê a própria seta do Windows (sem atraso). A seta própria não mexe na
   seta real: no clique/roda a seta real pula para o ponto (SendInput absoluto), clica e volta 150 ms depois de soltar
@@ -316,3 +312,41 @@ prints; log `MOUSE` e `[mouse]`), `theater`, `picker`, `livepicker`, `settings`,
   por tela (`sp` = v0..v3); o `main.js` traduz o id da fonte no alvo (`w:<hwnd>` = `DWMWA_EXTENDED_FRAME_BOUNDS`, monitor =
   `r:` em pixels físicos). **Ctrl+Alt+Backspace** (atalho global enquanto o helper está aberto) tira de todos. Injeção
   não funciona em janela de administrador (UIPI) nem em jogo com anticheat que ignora entrada injetada.
+- Mouse separado (chave "Mouse separado" na linha "Mouse e teclado", `settings.inputHook`, desligado por padrão; veio do
+  Rustmit 1.0.4): o mouse e o teclado de quem joga não mexem na seta, no teclado nem no foco de quem transmite. Técnica
+  do **Bapsec** (código de um amigo do usuário para jogar Mewgenics a dois; não versionado aqui): o `input` recebe
+  `hookmode 1`, acha o jogo no ponto (o alvo `w:` ou a janela de cima no ponto, `gamehook::window_at`) e injeta a
+  `transmit_hook.dll` (`engine/hook/`, cópia com nome único em `%TEMP%`, `CreateRemoteThread` + `LoadLibraryW`). A DLL
+  troca na IAT do .exe e das DLLs da pasta do jogo `GetForegroundWindow`/`GetFocus`/`GetActiveWindow`/`GetCursorPos`/
+  `SetCursorPos`/`GetAsyncKeyState`/`GetKeyState`/`GetKeyboardState`/`ClipCursor`/`SetCapture`/`SetForegroundWindow`/
+  `SetFocus`/`SetActiveWindow` (o jogo se acha sempre em foco e lê a seta/teclas "virtuais"), subclassa a janela e
+  entrega WM_MOUSEMOVE/botões/roda/WM_KEYDOWN + WM_CHAR (gerado com `ToUnicode` pelo layout deste PC) direto na window
+  proc. Eventos por pipe `\\.\pipe\transmit-hook-<pid>` (linhas `win`/`m`/`b`/`wh`/`k`/`r`, pixels físicos; a DLL
+  converte pelo DPI do jogo). Quem joga junto tem prioridade no mouse do jogo por 1 s depois de mexer; entrada real com o
+  jogo fora do primeiro plano é descartada. Pipe fechado (helper saiu, chave desligada) → solta tudo, desfaz a
+  IAT/subclasse e a DLL sai do jogo. Recusa (`gamehook::refuse`): apps que não são jogo (lista `NOT_GAMES`, pasta do
+  Windows, sem OpenGL/Direct3D/Vulkan carregado) em silêncio (`hook pula`); **anticheat** (módulo ou pasta ao lado do
+  .exe: EAC, BattlEye, Vanguard...), 32 bits e falha ao entrar com aviso (`hook erro` → toast). Fora de um jogo aceito o
+  clique/tecla é ignorado (nunca volta a roubar a seta). Testado com o jogo falso (seta real parada, foco falso, cliques,
+  roda, arrastar, "oi", Shift+A); **falta testar no Mewgenics de verdade**. Só serve para jogo que lê a entrada pelo
+  USER32 (como o SDL3 do Mewgenics); Raw Input/DirectInput ainda não. Logs: `[mouse] hook ok|erro|pula|fim` e
+  `%TEMP%\transmit_hook.log` (da DLL; no Rustmit era `rustmit_hook`).
+- Modo leve (o antigo "motor leve" do Rustmit; **ligado por padrão**: `settings.nativeEngine !== false`, caixa "Modo
+  leve" na janela de qualidade do seletor): a tela principal (`v0`) vai por `AudioHelper video` = DXGI Desktop
+  Duplication → cursor desenhado por shader → VideoProcessor BGRA→NV12 → MFT H.264 da placa (assíncrono, CBR, baixa
+  latência, sem B-frames) → RTP (RFC 6184, MTU 1180, pacing) para um `PlainTransport` do mediasoup (pedido
+  `plainProduce`/`plainStats`, feature `plain` do servidor). Quem assiste recebe por WebRTC normal. Só para **tela
+  inteira**, com servidor no mesmo PC ou na rede local (`PRIVATE` em `live.ts`; RTP sem criptografia; servidor remoto
+  precisaria de porta UDP aberta + SRTP: não feito). Telas extras continuam pelo Chromium; sem prévia da própria tela
+  (`data-slot="native-preview"`). Se o motor falha ao começar ou cai, volta para o WebRTC com aviso. Medido (1080p60,
+  RX 7600): o app transmitindo caiu de ~90% para ~28% de um núcleo; buffer de quem assiste ~9 ms. Não depende do
+  processo de GPU do Chromium (quando ele cai num jogo pesado, o WebRTC perde o codificador da placa e vai para o
+  OpenH264 no processador). Detalhes que não desfazer: filtrar NAL 9/12 (o filler do CBR da AMD enchia o RTP), pacing
+  nos quadros-chave (sem ele havia NACK/reenvio), SPS/PPS antes de cada quadro-chave, PLI/FIR pedem quadro-chave e NACK
+  reenvia (anel de pacotes). Monitor girado: o quadro da duplicação vem na orientação do painel e o shader gira (`m.x`
+  no cbuffer). Cursor escondido por jogo: o DXGI já diz `Visible=false`, sem seta fantasma (não precisa do truque do
+  `SetSystemCursor`). Resolução/orientação mudou → motor sai com `tela mudou: LxA` e a interface o reinicia com o tamanho
+  novo. stdin do motor: `key`, `kbps N`, `cursor 0|1`; stdout: `ready {...}` e `stats {...}`/s. Log `[motor v0]`.
+- AudioHelper em Rust (no lugar do C# desde a versão do modo leve; veio do Rustmit): mesmo protocolo do C#; exe de
+  ~600 KB (antes 41 MB), `list` 0,12 s (antes 0,7 s), memória ~10 MB por processo (antes ~50–60 MB). CRT estático
+  (`engine/.cargo/config.toml`). Tema "Rustmit" (verde/ciano) ficou como mais uma opção em `core/theme.ts`.

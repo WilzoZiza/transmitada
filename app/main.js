@@ -14,9 +14,6 @@ const ID = "Transmitada";
 const APP_ID = "br.transmitada.app";
 const DEFAULT_PORT = 7000, DEFAULT_RTC = 40000;
 const REPO_URL = "https://github.com/WilzoZiza/transmitada";   // instalador, versões e novidades
-// O outro app (Transmit ↔ Rustmit): mesmo servidor, protocolo e portas. Se ele já hospeda neste PC, este entra no
-// servidor dele em vez de falhar (ver startHosting). id = pasta de dados dele, name = como aparece para a pessoa.
-const OTHER = { id: "Rustmit", name: "Rustmit" };
 
 // Perfis separados (permite abrir 2 instâncias para teste: --profile=teste)
 const profileArg = process.argv.find(a => a.startsWith("--profile="));
@@ -67,13 +64,12 @@ app.on("child-process-gone", (_e, d) => {
   if (d.type === "GPU") setTimeout(() => { try { win?.webContents.invalidate(); } catch {} }, 1500);
 });
 
+// Helper em Rust (engine/, "npm run build:engine"): áudio por app, cursor, modo leve, controles e mouse/teclado.
+// Continua se chamando AudioHelper.exe (até a 1.4 era o C# de audio-helper/; até a 1.4.5 o Jogar junto usava uma
+// cópia dele chamada PadHelper.exe).
 const helperExe = () => app.isPackaged
   ? path.join(process.resourcesPath, "audio-helper", "AudioHelper.exe")
   : path.join(__dirname, "resources", "audio-helper", "AudioHelper.exe");
-// Jogar junto: o controle virtual vem do helper em Rust do Rustmit (engine/, "npm run build:pad"); o resto continua no C#
-const padExe = () => app.isPackaged
-  ? path.join(process.resourcesPath, "pad-helper", "PadHelper.exe")
-  : path.join(__dirname, "resources", "pad-helper", "PadHelper.exe");
 
 let win;
 function createWindow() {
@@ -308,7 +304,8 @@ ipcMain.handle("settings:set", (_e, patch) => {
   for (const k of Object.keys(patch)) if (patch[k] === null) delete s[k];   // null apaga a chave
   writeSettings(s); if ("hideGameCursor" in patch) syncCursorGuard(); return s; });
 ipcMain.handle("app:info", () => ({ name: NAME, version: app.getVersion(), pid: process.pid, autotest: process.env.TRANSMITADA_AUTOTEST || "",
-  autotestServer: process.env.TRANSMITADA_SERVER || "", autotestPassword: process.env.TRANSMITADA_PASSWORD || "", autotestSrc: process.env.TRANSMITADA_SRC || "screen", autotestPadSecs: Number(process.env.TRANSMITADA_PAD_SECS) || 0, autotestNick: process.env.TRANSMITADA_NICK || "" }));
+  autotestServer: process.env.TRANSMITADA_SERVER || "", autotestPassword: process.env.TRANSMITADA_PASSWORD || "", autotestSrc: process.env.TRANSMITADA_SRC || "screen", autotestPadSecs: Number(process.env.TRANSMITADA_PAD_SECS) || 0, autotestNick: process.env.TRANSMITADA_NICK || "",
+  autotestNative: process.env.TRANSMITADA_NATIVE === "1", autotestHook: process.env.TRANSMITADA_INPUT_HOOK === "1" }));
 ipcMain.on("log", (_e, ...a) => console.log("[renderer]", ...a));
 ipcMain.handle("clipboard:write", (_e, text) => { clipboard.writeText(String(text)); return true; });
 
@@ -571,14 +568,64 @@ ipcMain.handle("audio:stop", (_e, { key }) => { stopCapture(key); return true; }
 ipcMain.handle("audio:stopAll", () => { stopAllCaptures(); return true; });
 app.on("before-quit", stopAllCaptures);
 
+// ------------------------------------------------------------ Modo leve (vídeo nativo, Rust)
+// "AudioHelper video": captura o monitor com DXGI, codifica H.264 na placa e manda RTP direto para o servidor
+// (PlainTransport). A interface só pede o espaço no servidor (plainProduce) e manda aqui o destino.
+// Mensagens do motor: "ready {json}" e "stats {json}" no stdout; vão para a interface como engine:msg.
+const engines = new Map();   // chave (espaço "v0") → { proc }
+function monitorRect(srcId) {
+  const d = screen.getAllDisplays().find(x => String(x.id) === String(sourceDisplay.get(srcId)));
+  if (!d) return null;
+  const b = process.platform === "win32" ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
+  return `${b.x},${b.y},${b.width},${b.height}`;
+}
+ipcMain.handle("engine:can", (_e, srcId) => ({ ok: fs.existsSync(helperExe()) && String(srcId).startsWith("screen:") && !!monitorRect(srcId) }));
+ipcMain.handle("engine:start", (_e, { key, srcId, dest, ssrc, pt, fps, kbps, width, height, cursor }) => {
+  stopEngine(key);
+  const rect = monitorRect(srcId);
+  if (!rect) throw new Error("monitor não encontrado para " + srcId);
+  const args = ["video", "--rect", rect, "--fps", String(fps), "--kbps", String(kbps), "--dest", dest, "--ssrc", String(ssrc >>> 0), "--pt", String(pt)];
+  if (width && height) args.push("--size", `${width}x${height}`);
+  if (cursor === false) args.push("--no-cursor");
+  const proc = spawn(helperExe(), args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const e = { proc, buf: "", err: "" };
+  engines.set(key, e);
+  console.log(`[motor ${key}]`, "ligando:", args.slice(1).join(" "));
+  proc.stdout.setEncoding("utf8");
+  proc.stdout.on("data", (d) => {
+    e.buf += d;
+    for (let i; (i = e.buf.indexOf("\n")) >= 0;) {
+      const l = e.buf.slice(0, i).trim(); e.buf = e.buf.slice(i + 1);
+      const sp = l.indexOf(" "); if (sp < 0) continue;
+      let data = null; try { data = JSON.parse(l.slice(sp + 1)); } catch { continue; }
+      win?.webContents.send("engine:msg", { key, kind: l.slice(0, sp), data });
+    }
+  });
+  proc.stderr.on("data", d => { const t = d.toString().trim(); e.err = (e.err + "\n" + t).slice(-600); console.log(`[motor ${key}]`, t); });
+  proc.on("error", (err) => { e.err += "\n" + err.message; });
+  proc.on("exit", (code) => {
+    if (engines.get(key) === e) { engines.delete(key); win?.webContents.send("engine:ended", { key, code, err: e.err.trim().split("\n").pop() || "" }); }
+  });
+  return true;
+});
+ipcMain.handle("engine:cmd", (_e, { key, line }) => { const e = engines.get(key); if (e) try { e.proc.stdin.write(line + "\n"); } catch {} return !!e; });
+function stopEngine(key) {
+  const e = engines.get(key); if (!e) return;
+  engines.delete(key);
+  try { e.proc.stdin.end(); } catch {}
+  setTimeout(() => { try { e.proc.kill(); } catch {} }, 1500);
+}
+ipcMain.handle("engine:stop", (_e, { key }) => { stopEngine(key); return true; });
+app.on("before-quit", () => { for (const k of [...engines.keys()]) stopEngine(k); });
+
 // ------------------------------------------------------------ Jogar junto (controles virtuais)
-// "PadHelper pad" (o helper em Rust do Rustmit, só para isto): cada pessoa liberada vira um controle de Xbox neste PC (driver ViGEmBus). Fica aberto enquanto
+// "AudioHelper pad": cada pessoa liberada vira um controle de Xbox neste PC (driver ViGEmBus). Fica aberto enquanto
 // alguém pode jogar; a interface manda "on/off/s ..." e recebe as linhas do helper (ready, nodriver, on, rumble...).
 let padProc = null;
 function startPad() {
   if (padProc) return true;
-  if (!fs.existsSync(padExe())) throw new Error("PadHelper não encontrado");
-  const proc = spawn(padExe(), process.env.TRANSMITADA_PAD_FAKE ? ["pad", "--fake", ...process.env.TRANSMITADA_PAD_FAKE.split(",")] : ["pad"], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  if (!fs.existsSync(helperExe())) throw new Error("AudioHelper não encontrado");
+  const proc = spawn(helperExe(), process.env.TRANSMITADA_PAD_FAKE ? ["pad", "--fake", ...process.env.TRANSMITADA_PAD_FAKE.split(",")] : ["pad"], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   padProc = proc;
   let buf = "";
   proc.stdout.setEncoding("utf8");
@@ -608,9 +655,11 @@ ipcMain.on("pad:cmd", (_e, line) => { if (padProc) try { padProc.stdin.write(lin
 app.on("before-quit", stopPad);
 
 // ------------------------------------------------------------ Jogar junto: mouse e teclado (jogos simples)
-// "PadHelper input" (o mesmo helper em Rust do controle): cada pessoa liberada ganha uma seta própria com o apelido neste PC (fora da captura) e o clique
+// "AudioHelper input": cada pessoa liberada ganha uma seta própria na cor dela neste PC (fora da captura) e o clique
 // dela vira clique de verdade no ponto. A interface manda "m <n> <id da fonte> <x> <y>" e aqui o id da fonte vira o
 // alvo do helper (janela ou retângulo do monitor em pixels físicos). Ctrl+Alt+Backspace tira o mouse/teclado de todos.
+// "hookmode 1" (mouse separado): o helper põe a transmit_hook.dll (ao lado dele) no jogo e o mouse/teclado vão direto
+// para o jogo, sem mexer na seta e no foco de quem transmite.
 const INPUT_CUT = "Control+Alt+Backspace";
 let inputProc = null;
 const inputTargets = new Map();   // id da fonte → { t: alvo, at: quando calculou }
@@ -629,8 +678,8 @@ function inputTarget(id) {
 }
 function startInput() {
   if (inputProc) return true;
-  if (!fs.existsSync(padExe())) throw new Error("PadHelper não encontrado");
-  const proc = spawn(padExe(), ["input", ...(process.env.TRANSMITADA_INPUT_CAPTURE ? ["--capture"] : [])], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  if (!fs.existsSync(helperExe())) throw new Error("AudioHelper não encontrado");
+  const proc = spawn(helperExe(), ["input", ...(process.env.TRANSMITADA_INPUT_CAPTURE ? ["--capture"] : [])], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   inputProc = proc;
   let buf = "";
   proc.stdout.setEncoding("utf8");
@@ -669,7 +718,7 @@ ipcMain.on("input:cmd", (_e, line) => {
     const p = line.split(" ");
     const t = inputTarget(p[2]); if (!t) return;
     p[2] = t; line = p.join(" ");
-  } else if (line.startsWith("who ") || line.startsWith("off ")) console.log("[mouse]", line);
+  } else if (line.startsWith("who ") || line.startsWith("off ") || line.startsWith("hookmode ")) console.log("[mouse]", line);
   try { inputProc.stdin.write(line + "\n"); } catch {}
 });
 app.on("before-quit", stopInput);
@@ -726,15 +775,6 @@ async function busyPorts(port, rtcPort) {
     if (p === "UDP" ? await portBusy(p, n) : (await portBusy(p, n, undefined)) || (await portBusy(p, n, "0.0.0.0"))) out.push(`${n} (${p})`);
   return out;
 }
-// Senha do servidor que o outro app (Transmit ↔ Rustmit) hospeda neste PC: ele grava a senha no settings.json dele ao
-// ligar o servidor (mesmo usuário, mesmo PC). Perfil de teste olha o perfil de mesmo nome do outro app.
-function otherHostPassword() {
-  const dir = path.join(app.getPath("appData"), profileArg ? OTHER.id + "-" + profileArg.split("=")[1] : OTHER.id);
-  try {
-    const s = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
-    return typeof s.hostPassword === "string" ? s.hostPassword : "";
-  } catch { return ""; }
-}
 // Portas no roteador: nat.js fala direto com o roteador (UPnP/NAT-PMP). O componente do Windows (HNetCfg) fica
 // só como último recurso: ele depende de serviços do Windows e falhava em roteadores com UPnP ligado.
 const nat = require("./nat.js");
@@ -782,13 +822,9 @@ async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_POR
   const busy = await busyPorts(port, rtcPort);
   if (busy.length) {
     console.log("[servidor] portas ocupadas neste PC:", busy.join(", "), "| roteador não foi mexido");
-    const err = new Error(`as portas ${busy.join(", ")} já estão em uso neste PC. Provavelmente o Transmit ou o Rustmit já está hospedando ` +
+    throw new Error(`as portas ${busy.join(", ")} já estão em uso neste PC. Provavelmente o Transmit já está hospedando ` +
       `(talvez escondido na bandeja) ou outro programa usa essas portas. Para entrar no servidor que já está ligado, use ` +
       `"Entrar" com o servidor 127.0.0.1:${port}.`);
-    // Pode ser o outro app (ou este mesmo em outro perfil) hospedando: a interface tenta entrar nele com estas senhas
-    // (a do outro app e a deste) antes de mostrar o erro. As senhas não vão para o log.
-    err.busy = { port, other: OTHER.name, passwords: [...new Set([otherHostPassword(), readSettings().hostPassword].filter(p => typeof p === "string" && p))] };
-    throw err;
   }
   const s = readSettings();
   password = password || s.hostPassword || crypto.randomBytes(6).toString("base64url");
@@ -843,10 +879,7 @@ async function stopHosting(keepEnabled) {
   delete require.cache[require.resolve("./embedded-server.js")];
   if (!keepEnabled) writeSettings({ ...readSettings(), hostEnabled: false });
 }
-ipcMain.handle("host:start", async (_e, opts) => {
-  try { return await startHosting(opts); }
-  catch (e) { if (!e.busy) console.error(e); return { error: e.message, busy: e.busy }; }   // portas ocupadas: já foi para o log
-});
+ipcMain.handle("host:start", async (_e, opts) => { try { return await startHosting(opts); } catch (e) { console.error(e); return { error: e.message }; } });
 ipcMain.handle("host:stop", async () => { await stopHosting(false); return true; });
 // Trocar a senha do servidor hospedado: reinicia com a senha nova nas mesmas portas (todos caem e quem tiver a
 // senha nova entra de novo)

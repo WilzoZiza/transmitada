@@ -41,6 +41,13 @@ contextBridge.exposeInMainWorld("transmitada", {
   stopAudio: (key) => ipcRenderer.invoke("audio:stop", { key }),
   stopAllAudio: () => ipcRenderer.invoke("audio:stopAll"),
   onAudioEnded: (fn) => ipcRenderer.on("audio:ended", (_e, d) => fn(d)),
+  // modo leve (vídeo nativo)
+  engineCan: (srcId) => ipcRenderer.invoke("engine:can", srcId),
+  engineStart: (opts) => ipcRenderer.invoke("engine:start", opts),
+  engineCmd: (key, line) => ipcRenderer.invoke("engine:cmd", { key, line }),
+  engineStop: (key) => ipcRenderer.invoke("engine:stop", { key }),
+  onEngineMsg: (fn) => ipcRenderer.on("engine:msg", (_e, d) => fn(d)),
+  onEngineEnded: (fn) => ipcRenderer.on("engine:ended", (_e, d) => fn(d)),
 
   // jogar junto: controles virtuais no PC de quem transmite
   padStart: () => ipcRenderer.invoke("pad:start"),

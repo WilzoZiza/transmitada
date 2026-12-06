@@ -6,13 +6,11 @@
 
 Transmita a tela do seu PC para os amigos, em alta qualidade, sem depender do Discord.
 
-> **PC mais fraco ou quer sobrar mais processador para o jogo?** Experimente o
-> **[Rustmit](https://github.com/WilzoZiza/rustmit)**, a versão *lite* do Transmit: mesmo app, com um motor em Rust que
-> manda a tela direto da placa de vídeo e usa bem menos processador. Pode ficar instalado junto, e quem usa um assiste
-> quem usa o outro. **⬇ [Baixar o Rustmit](https://github.com/WilzoZiza/rustmit/releases/latest/download/Rustmit-Setup.exe)**
-
 ## O que ele faz
 - **Imagem boa de verdade**: na resolução do seu monitor e a até **120 fps**, usando a placa de vídeo.
+- **Modo leve** (vem ligado): a tela vai direto da placa de vídeo para o servidor e o app usa bem menos processador,
+  sobrando mais para o jogo. Vale quando você transmite a tela inteira num servidor do seu PC ou da sua rede; se não
+  der, o app volta sozinho para o modo normal. *(Era o Rustmit, que virou esta opção.)*
 - **Até 4 telas ou janelas** na mesma transmissão.
 - **Som só dos apps que você escolher**: o Discord fica de fora e cada app tem o próprio volume. Não usa microfone.
 - **Mixer de quem assiste**: cada um ajusta o volume de cada app que você está transmitindo (o jogo mais alto, a
@@ -62,12 +60,13 @@ ninguém: veja o [GUIA-SERVIDOR.md](GUIA-SERVIDOR.md).
 | Pasta | O que é |
 |---|---|
 | `app/` | O app (Electron + React) |
-| `audio-helper/` | Captura do som de cada app (C#) |
+| `engine/` | Helper em Rust: som de cada app, modo leve, controles e mouse/teclado do Jogar junto |
+| `audio-helper/` | O helper antigo em C# (até a 1.4.5; fica só de referência) |
 | `server/` | O servidor que repassa o vídeo para todo mundo (Node + mediasoup) |
 
 ```powershell
-# helper de áudio
-cd audio-helper; dotnet publish -c Release -o ..\app\resources\audio-helper
+# helper (Rust; precisa do cargo)
+cd app; npm run build:engine
 # app
 cd app; npm install; npm start
 # instalador
