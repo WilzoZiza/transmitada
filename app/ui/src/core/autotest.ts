@@ -3,7 +3,7 @@ import { T, log, sleep } from "./util";
 import { get, set, allTiles } from "./store";
 import { L, startLive, stopLive, changeSource, addSource, removeSource } from "./live";
 import { watchLive, setTileOn, toggleSolo, closeLive, setPersonVolume, setAppVolume, toggleAppMute, audioStats } from "./watch";
-import { openPicker, openNotes, doLogin, switchRoom, changeHostPassword, kickUser, amOwner } from "./session";
+import { openPicker, closePicker, setLightMode, openNotes, doLogin, switchRoom, changeHostPassword, kickUser, amOwner } from "./session";
 import { conn } from "./conn";
 import { S, saveSettings } from "./settings";
 import { avatarFromFile, setAvatar } from "./avatar";
@@ -240,6 +240,15 @@ export async function runAutotest(kind: string) {
       const bar2 = document.querySelector("[data-slot='media-player-controls']") as HTMLElement | null;
       if (bar2) { const r = bar2.getBoundingClientRect(); bar2.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: r.left + 20, clientY: r.top + r.height / 2 })); }
       await sleep(3800); log("HUD normal, mouse parado em cima da barra:", hud());
+    } else if (kind === "lightswitch") {   // chave do modo leve: no seletor e na barra ao vivo (troca sem cair); log LEVE
+      const { screens: sc } = await screens();
+      await saveSettings({ nativeEngine: true });
+      openPicker(); await sleep(2500); await T.shot("leve-seletor"); closePicker(); await sleep(500);
+      await startLive(sc[0]); await sleep(4000);
+      const id = L?.liveId, state = (n: string) => log(`LEVE ${n}: chave=${S().nativeEngine !== false} usando=${!!get().live?.sources[0]?.native} mesma transmissão=${L?.liveId === id}`);
+      state("começo"); await T.shot("leve-ao-vivo");
+      await setLightMode(false); await sleep(3000); state("desligado"); await T.shot("leve-desligado");
+      await setLightMode(true); await sleep(4000); state("religado"); await T.shot("leve-religado");
     } else if (kind === "restart") {
       const { screens: sc } = await screens();
       set({ audioEnabled: true });

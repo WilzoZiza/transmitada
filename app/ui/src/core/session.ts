@@ -233,6 +233,18 @@ export async function share(src = get().picker.sel) {
   } catch (e: any) { console.error(e); toast((L ? "Erro ao alterar: " : "Erro ao iniciar: ") + e.message, 6000, "error"); log("ERRO share", e.message); }
 }
 
+// Chave "Modo leve" da barra da transmissão: salva e, ao vivo, aplica na hora pelo changeSource (a transmissão
+// continua e ninguém cai). A do seletor só salva: o "Compartilhar"/"Aplicar mudanças" aplica.
+export async function setLightMode(on: boolean) {
+  await saveSettings({ nativeEngine: on });
+  log("modo leve pela chave:", on ? "ligado" : "desligado");
+  if (!L) return;
+  try { await changeSource(L.src); }
+  catch (e: any) { toast("Erro ao trocar o modo leve: " + e.message, 6000, "error"); log("ERRO chave do modo leve", e.message); return; }
+  if (on && !get().live?.sources[0]?.native)
+    toast("O modo leve só vale para uma tela inteira, com o servidor seu ou da sua rede. Continua no modo normal.", 6000);
+}
+
 // ---------------------------------------------------------------- atalho global
 export async function applyShortcutSetting(silent = false) {
   const on = S().shortcutOn && S().shortcut;

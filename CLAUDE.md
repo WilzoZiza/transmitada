@@ -82,7 +82,9 @@ os dois logam a seta do outro. Os cliques caem no meio do monitor principal: abr
 (TopMost) que registra cliques/teclas. `TRANSMITADA_INPUT_CAPTURE=1` no host deixa as setas aparecerem na captura e nos
 prints; log `MOUSE` e `[mouse]`; `TRANSMITADA_INPUT_HOOK=1` no `inputhost` liga o "Mouse separado": no lugar da janela
 de teste, rodar o jogo falso `engine/target/release/examples/fakegame.exe <log> <segundos>` (`cargo build --release -p
-transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `theater`, `picker`, `livepicker`, `settings`, `themeedit`, `home`, `fpsbench`, `hostserver`.
+transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `lightswitch` (chave
+do modo leve: print do seletor `leve-seletor`, transmite e desliga/religa pela chave da barra; log `LEVE ... usando=
+mesma transmissão=`), `theater`, `picker`, `livepicker`, `settings`, `themeedit`, `home`, `fpsbench`, `hostserver`.
 - O modo leve vem ligado: `host`/`multihost`/`restart`/`alter` num servidor local transmitem a tela principal por ele
   (log `HOST ... Codec: H264 (modo leve: ...)`). Para testar o caminho do Chromium, desligar `nativeEngine` no settings do
   perfil de teste; `TRANSMITADA_NATIVE=1` força o modo leve mesmo desligado.
@@ -331,8 +333,11 @@ transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo 
   roda, arrastar, "oi", Shift+A); **falta testar no Mewgenics de verdade**. Só serve para jogo que lê a entrada pelo
   USER32 (como o SDL3 do Mewgenics); Raw Input/DirectInput ainda não. Logs: `[mouse] hook ok|erro|pula|fim` e
   `%TEMP%\transmit_hook.log` (da DLL; no Rustmit era `rustmit_hook`).
-- Modo leve (o antigo "motor leve" do Rustmit; **ligado por padrão**: `settings.nativeEngine !== false`, caixa "Modo
-  leve" na janela de qualidade do seletor): a tela principal (`v0`) vai por `AudioHelper video` = DXGI Desktop
+- Modo leve (o antigo "motor leve" do Rustmit; **ligado por padrão**: `settings.nativeEngine !== false`). Chave à vista
+  em dois lugares (pedido do usuário; antes era uma caixinha escondida no popover "Qualidade"): no rodapé do seletor
+  (`LightSwitch` no `Picker.tsx`, só salva; o "Compartilhar"/"Aplicar mudanças" aplica) e na barra da transmissão
+  (`LightSwitch` no `LivePanel.tsx` → `setLightMode` no `session.ts` → `changeSource`: troca na hora, ninguém cai;
+  ligada mas sem poder usar mostra "· não vale aqui"). Explicação no `title` (`LIGHT_TIP`). A tela principal (`v0`) vai por `AudioHelper video` = DXGI Desktop
   Duplication → cursor desenhado por shader → VideoProcessor BGRA→NV12 → MFT H.264 da placa (assíncrono, CBR, baixa
   latência, sem B-frames) → RTP (RFC 6184, MTU 1180, pacing) para um `PlainTransport` do mediasoup (pedido
   `plainProduce`/`plainStats`, feature `plain` do servidor). Quem assiste recebe por WebRTC normal. Só para **tela

@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Plus, SlidersHorizontal, StopCircle, X, ChartLineUp, DotsSixVertical, SpeakerSlash, Eye, FunnelSimple, Lightning, GameController, Mouse } from "@phosphor-icons/react";
 import { useApp, set } from "@/core/store";
-import { openPicker } from "@/core/session";
+import { openPicker, setLightMode } from "@/core/session";
+import { LIGHT_TIP } from "./Picker";
 import { stopLive, removeSource, MAX_SOURCES } from "@/core/live";
 import { appChecked, peaks, setAppChecked, setAppVolume } from "@/core/audio";
 import { S, saveSettings } from "@/core/settings";
@@ -58,6 +59,7 @@ export function LivePanel() {
             {live.viewers.length > 0 && <span className="ml-1 flex -space-x-1.5">{live.viewers.slice(0, 5).map(v => <Avatar key={v.id} nick={v.nick} size={18} className="ring-2 ring-card" />)}</span>}
           </div>
         </div>
+        <LightSwitch />
         <IconBtn icon={ChartLineUp} label="Estatísticas" active={stats} onClick={() => setStats(!stats)} />
         <Button variant="secondary" className="chamfer-sm" disabled={n >= MAX_SOURCES} onClick={() => openPicker({ mode: "add" })}><Plus weight="bold" /> Adicionar tela</Button>
         <Button variant="secondary" className="chamfer-sm" onClick={() => openPicker()}><SlidersHorizontal /> Alterar transmissão</Button>
@@ -66,6 +68,22 @@ export function LivePanel() {
       <PadStrip />
       <Mixer />
     </div>
+  );
+}
+
+// Modo leve ao vivo: liga/desliga na hora (a tela principal troca de caminho e ninguém cai). "não vale aqui" = ligado,
+// mas a tela principal não pode ir pelo modo leve (janela, servidor de fora, servidor antigo).
+function LightSwitch() {
+  const on = useApp(s => s.settings.nativeEngine !== false);
+  const using = useApp(s => !!s.live?.sources[0]?.native);
+  const [busy, setBusy] = React.useState(false);
+  const flip = async (v: boolean) => { setBusy(true); try { await setLightMode(v); } finally { setBusy(false); } };
+  return (
+    <label data-slot="live-native" title={LIGHT_TIP} className={cn("mr-1 flex cursor-pointer items-center gap-1.5 text-xs", busy && "pointer-events-none opacity-60")}>
+      <Switch size="sm" checked={on} disabled={busy} onCheckedChange={v => flip(!!v)} />
+      <Lightning weight={using ? "fill" : "regular"} className={using ? "text-primary" : "text-muted-foreground"} />
+      <span>Modo leve{on && !using && !busy && <span className="text-muted-foreground"> · não vale aqui</span>}</span>
+    </label>
   );
 }
 

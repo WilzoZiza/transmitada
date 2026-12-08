@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Monitor, AppWindow, SpeakerHigh, SlidersHorizontal, Broadcast, Plus, Check, ArrowsClockwise, CircleNotch } from "@phosphor-icons/react";
+import { Monitor, AppWindow, SpeakerHigh, SlidersHorizontal, Broadcast, Plus, Check, ArrowsClockwise, CircleNotch, Lightning } from "@phosphor-icons/react";
 import { useApp, setPicker } from "@/core/store";
 import { closePicker, share, refreshSources } from "@/core/session";
 import { appChecked, setAppChecked, setAudioEnabled, refreshAudioApps } from "@/core/audio";
@@ -67,6 +67,7 @@ export function Picker() {
         <DialogFooter className="flex-row items-center gap-2 border-t px-6 py-4 sm:justify-start">
           {p.mode !== "add" && <AudioPicker />}
           <div className="flex-1" />
+          {p.mode !== "add" && <LightSwitch />}
           {p.mode !== "add" && <QualityPopover />}
           <Button variant="secondary" className="chamfer-sm" onClick={closePicker}>Cancelar</Button>
           <Button className="chamfer-sm gradient-primary glow" disabled={!p.sel} onClick={() => share()}><t.icon weight="bold" /> {t.go}</Button>
@@ -86,7 +87,7 @@ function AudioPicker() {
       <Label htmlFor="pkAudio" className="cursor-pointer whitespace-nowrap">Compartilhar som</Label>
       <Popover onOpenChange={(o) => o && refreshAudioApps()}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" className="min-w-0 max-w-[260px] text-muted-foreground" disabled={!enabled}>
+          <Button variant="ghost" size="sm" className="min-w-0 max-w-[260px] shrink text-muted-foreground" disabled={!enabled}>
             <SpeakerHigh /> <span className="truncate">{!enabled ? "sem som" : on.length ? on.map(a => a.name).slice(0, 3).join(", ") + (on.length > 3 ? ` +${on.length - 3}` : "") : "escolher apps"}</span>
           </Button>
         </PopoverTrigger>
@@ -114,9 +115,21 @@ function AudioPicker() {
   );
 }
 
+// Modo leve: chave à vista no rodapé do seletor (antes era uma caixinha no fim do popover "Qualidade")
+export const LIGHT_TIP = "Ligado: a tela principal vai da placa de vídeo direto para o servidor, quase sem usar a CPU (sem prévia da sua tela, sempre em H.264). Vale quando ela é um monitor inteiro e o servidor é o seu ou da sua rede; fora disso, ou se falhar, usa o modo normal sozinho.\nDesligado: tudo pelo modo normal.";
+function LightSwitch() {
+  const on = useApp(s => s.settings.nativeEngine !== false);
+  return (
+    <label data-slot="native-engine" title={LIGHT_TIP} className="mr-1 flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-sm">
+      <Switch size="sm" checked={on} onCheckedChange={v => saveSettings({ nativeEngine: !!v })} />
+      <Lightning weight={on ? "fill" : "regular"} className={on ? "text-primary" : "text-muted-foreground"} />
+      <span className={on ? "" : "text-muted-foreground"}>Modo leve</span>
+    </label>
+  );
+}
+
 function QualityPopover() {
   const q = useApp(s => s.settings.q);
-  const native = useApp(s => s.settings.nativeEngine !== false);
   const setQ = (patch: any) => saveSettings({ q: { ...q, ...patch } });
   return (
     <Popover>
@@ -145,10 +158,6 @@ function QualityPopover() {
         </div>
         <Field label={`Bitrate de vídeo: ${q.br} Mbps`} className="mt-4"><Slider min={2} max={50} step={1} value={[q.br]} onValueChange={v => setQ({ br: v[0] })} /></Field>
         <Field label={`Bitrate de áudio: ${q.ab} kbps`} className="mt-4"><Slider min={64} max={510} step={32} value={[q.ab]} onValueChange={v => setQ({ ab: v[0] })} /></Field>
-        <label className="mt-4 flex cursor-pointer items-start gap-2 text-xs" data-slot="native-engine">
-          <Checkbox className="mt-0.5" checked={native} onCheckedChange={v => saveSettings({ nativeEngine: !!v })} />
-          <span><b>Modo leve</b><br /><span className="text-muted-foreground">A tela vai da placa de vídeo direto para o servidor, quase sem usar a CPU. Vale para a tela principal quando é um monitor inteiro e o servidor é o seu (ou da sua rede). Sempre em H.264; sem prévia da sua tela. Se não funcionar, volta sozinho para o modo normal.</span></span>
-        </label>
       </PopoverContent>
     </Popover>
   );
