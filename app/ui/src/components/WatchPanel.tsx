@@ -1,10 +1,11 @@
 import * as React from "react";
-import { ChartLineUp, Users, PictureInPicture, FilmSlate, SignOut, ArrowsOutSimple, Power, PauseCircle, UsersThree, X, Eye, UserPlus, SpeakerHigh, SpeakerSlash, Plus, CaretUp, SlidersHorizontal, GameController, Mouse } from "@phosphor-icons/react";
+import { ChartLineUp, Users, PictureInPicture, FilmSlate, SignOut, ArrowsOutSimple, Power, PauseCircle, UsersThree, X, Eye, UserPlus, SpeakerHigh, SpeakerSlash, Plus, CaretUp, SlidersHorizontal, GameController, Mouse, Gif } from "@phosphor-icons/react";
 import { useApp, set, allTiles, type Tile, type WatchLive } from "@/core/store";
 import { leaveToHome, setTileOn, toggleSolo, closeLive, watchLive, canMulti, setPersonVolume, togglePersonMute, setAppVolume, toggleAppMute, MAX_WATCH } from "@/core/watch";
 import { toast } from "@/core/util";
 import { askPad, leavePad, canPad } from "@/core/pad";
 import { canInput, leaveInput, cursorColor } from "@/core/input";
+import { canMeme, sendMeme } from "@/core/meme";
 import { InputLayer, RemoteCursors } from "./InputLayer";
 import { MediaPlayer, MediaPlayerAudio, MediaPlayerControls, MediaPlayerVolume, MediaPlayerFullscreen, MediaPlayerVolumeIndicator, useMediaPlayerHold } from "@/components/ui/media-player";
 import { Sortable, SortableContent, SortableItem } from "@/components/ui/sortable";
@@ -21,7 +22,7 @@ type Cell = { key: string; tile?: Tile; live: WatchLive };
 
 export function WatchPanel() {
   const watch = useApp(s => s.watch), theater = useApp(s => s.theater), roomOpen = useApp(s => s.roomOpen), statsOpen = useApp(s => s.statsOpen);
-  const inputLive = useApp(s => s.pad.input);
+  const inputLive = useApp(s => s.pad.input), meme = useApp(s => s.meme);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const videos = React.useRef(new Map<string, HTMLVideoElement>());
   const [order, setOrder] = React.useState<string[]>([]);
@@ -48,6 +49,7 @@ export function WatchPanel() {
       if (k === "t") set(s => ({ theater: !s.theater, roomOpen: !s.theater ? true : s.roomOpen }));
       if (k === "u") set(s => ({ roomOpen: !s.roomOpen }));
       if (k === "p") pip();
+      if (k === "g" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) sendMeme();
       if (k === "m" && audioRef.current) audioRef.current.muted = !audioRef.current.muted;
       if (k === "f") { const el = document.querySelector("[data-slot='media-player']") as HTMLElement; document.fullscreenElement ? document.exitFullscreen() : el?.requestFullscreen(); }
       if (e.key === "Escape" && !document.fullscreenElement) { if (mixerOpen) setMixerOpen(false); else if (peopleOpen) setPeopleOpen(false); else set({ theater: false }); }
@@ -102,6 +104,8 @@ export function WatchPanel() {
         {/* mouse e teclado liberados: a camada manda o mouse/teclado; as setas dos outros ficam por cima */}
         {!mini && t.on && inputLive === c.live.liveId && <InputLayer liveId={c.live.liveId} slot={t.slot} nick={c.live.nick} />}
         {!mini && t.on && canInput() && <RemoteCursors liveId={c.live.liveId} slot={t.slot} />}
+        {/* GIF no centro: numa transmissão com várias telas, só na primeira */}
+        {!mini && meme?.liveId === c.live.liveId && grid.find(g => g.tile && g.live.liveId === meme.liveId)?.key === c.key && <MemeLayer key={meme.n} name={meme.name} />}
         {multi && (
           <div data-hud={mini ? undefined : ""} onClick={e => { if (!mini) e.stopPropagation(); }} onDoubleClick={e => { if (!mini) e.stopPropagation(); }} onPointerDown={e => { if (!mini) e.stopPropagation(); }}
             className={cn("chamfer-sm glass absolute top-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-0.5 rounded-md border py-0.5 pr-0.5 pl-2.5 text-xs transition-opacity",
@@ -186,6 +190,7 @@ export function WatchPanel() {
             <span className="truncate font-semibold">{title}</span>
           </div>
           <IconBtn icon={many ? UsersThree : UserPlus} label={many ? "Transmissões abertas: volume de cada pessoa e assistir mais alguém" : "Assistir mais alguém ao mesmo tempo"} active={peopleOpen} onClick={() => setPeopleOpen(!peopleOpen)} />
+          {canMeme() && <IconBtn icon={Gif} label="Gekko no centro da tela de todo mundo (G)" active={!!meme} onClick={() => sendMeme()} />}
           <IconBtn icon={ChartLineUp} label="Estatísticas" active={statsOpen} onClick={() => set({ statsOpen: !statsOpen })} />
           <IconBtn icon={Users} label="Quem está na sala (U)" active={roomOpen} onClick={() => set({ roomOpen: !roomOpen })} />
           <IconBtn icon={PictureInPicture} label="Janela flutuante: fica por cima dos outros programas (P)" onClick={pip} />
@@ -533,5 +538,15 @@ function RoomPanel() {
       </div>
       {theater && <Button variant="ghost" size="sm" onClick={() => set({ theater: false })}>Sair do modo teatro</Button>}
     </aside>
+  );
+}
+
+// O GIF por cima do vídeo: não atrapalha o mouse e some sozinho quando acaba
+function MemeLayer({ name }: { name: string }) {
+  const end = () => set({ meme: null });
+  return (
+    <div data-slot="meme" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+      <video src={`memes/${name}.webm`} autoPlay muted playsInline onEnded={end} onError={end} className="meme h-[45%] rounded-xl shadow-2xl" />
+    </div>
   );
 }

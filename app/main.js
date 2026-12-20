@@ -977,17 +977,46 @@ function createAnimWindow() {
 
 // ------------------------------------------------------------ Atalho global (configurável)
 // Funciona mesmo com outro programa (ex.: um jogo) em primeiro plano. Desligado por padrão.
-let shortcutAccel = null;
-function applyShortcut(accel) {
-  if (shortcutAccel) { try { globalShortcut.unregister(shortcutAccel); } catch {} shortcutAccel = null; }
+// which: "live" (começar/encerrar a transmissão) ou "meme" (GIF no centro da tela)
+const shortcuts = { live: null, meme: null };
+function applyShortcut(accel, which) {
+  if (shortcuts[which]) { try { globalShortcut.unregister(shortcuts[which]); } catch {} shortcuts[which] = null; }
   if (!accel) return { ok: true };
   let ok = false;
-  try { ok = globalShortcut.register(accel, () => { console.log("atalho global apertado:", accel); win?.webContents.send("shortcut:fired"); }); } catch (e) { console.warn("atalho inválido", accel, e.message); }
-  if (ok) shortcutAccel = accel;
+  try { ok = globalShortcut.register(accel, () => { console.log("atalho global apertado:", accel); win?.webContents.send("shortcut:fired", which); }); } catch (e) { console.warn("atalho inválido", accel, e.message); }
+  if (ok) shortcuts[which] = accel;
   console.log("atalho global", accel, ok ? "registrado" : "NÃO registrado (em uso por outro programa?)");
   return { ok };
 }
-ipcMain.handle("shortcut:set", (_e, accel) => applyShortcut(accel || null));
+ipcMain.handle("shortcut:set", (_e, accel, which) => applyShortcut(accel || null, which === "meme" ? "meme" : "live"));
+
+// ------------------------------------------------------------ GIF por cima da tela de quem transmite
+// Janela transparente no centro do monitor transmitido: não pega foco nem clique, e fica fora da captura (quem assiste
+// já vê o GIF por cima do vídeo). Transmitindo só uma janela, vale o monitor onde está o mouse.
+const MEME_MS = 3900, MEME_RATIO = 498 / 474;
+let memeWin = null;
+function showMeme(name, srcId) {
+  const file = path.join(__dirname, "renderer-dist", "memes", name + ".html");
+  if (!/^[a-z0-9-]{1,20}$/.test(name) || !fs.existsSync(file)) return false;
+  memeWin?.destroy();
+  const b = (screen.getAllDisplays().find(x => String(x.id) === String(sourceDisplay.get(srcId))) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).bounds;
+  const height = Math.round(b.height * 0.45), width = Math.round(height * MEME_RATIO);
+  const at = { x: b.x + Math.round((b.width - width) / 2), y: b.y + Math.round((b.height - height) / 2), width, height };
+  const w = memeWin = new BrowserWindow({ ...at, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false,
+    focusable: false, skipTaskbar: true, alwaysOnTop: true, webPreferences: { backgroundThrottling: false } });
+  w.setIgnoreMouseEvents(true);
+  w.setAlwaysOnTop(true, "screen-saver");
+  w.setContentProtection(!process.env.TRANSMITADA_MEME_CAPTURE);   // a variável é só para teste
+  w.once("ready-to-show", () => {
+    w.showInactive();
+    console.log(`[gif] ${name} por cima da tela: ${at.x},${at.y} ${width}x${height} no monitor ${b.width}x${b.height}`);
+    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, MEME_MS);
+  });
+  w.on("closed", () => { if (memeWin === w) memeWin = null; });
+  w.loadFile(file);
+  return true;
+}
+ipcMain.handle("meme:show", (_e, name, srcId) => showMeme(String(name), srcId));
 app.on("will-quit", () => globalShortcut.unregisterAll());
 // Aviso do Windows (o app pode estar atrás do jogo)
 ipcMain.on("notify", (_e, { title, body }) => { try { const n = new Notification({ title, body, silent: false }); n.on("click", showWindow); n.show(); } catch {} });
@@ -1215,8 +1244,9 @@ async function getCurrentNotes() {
 ipcMain.handle("notes:current", () => getCurrentNotes());
 // Depuração: print da janela sob demanda (só com TRANSMITADA_SHOT)
 ipcMain.handle("debug:shot", async (_e, name) => {
-  if (!process.env.TRANSMITADA_SHOT || !win) return false;
-  const img = await win.webContents.capturePage();
+  const from = name === "gif-tela" ? memeWin : win;   // o GIF de quem transmite fica numa janela própria
+  if (!process.env.TRANSMITADA_SHOT || !from) return false;
+  const img = await from.webContents.capturePage();
   fs.writeFileSync(path.join(process.env.TRANSMITADA_SHOT, String(name).replace(/[^\w-]/g, "") + ".png"), img.toPNG());
   return true;
 });

@@ -56,7 +56,8 @@ ninguém: veja o [GUIA-SERVIDOR.md](GUIA-SERVIDOR.md).
 ## Histórico de versões
 | Versão | O que mudou |
 |---|---|
-| **1.7.0** | Tela inicial nova, com *Rede local* e *Internet* separadas; ao criar o servidor na rede local, você escolhe o IP entre as sugestões. |
+| **1.8.0** | Atualização para todo mundo da sala, inclusive quem cria o servidor. |
+| 1.7.0 | Tela inicial nova, com *Rede local* e *Internet* separadas; ao criar o servidor na rede local, você escolhe o IP entre as sugestões. |
 | 1.6.0 | Modo LAN: hospedar só para quem está na mesma rede, sem mexer no roteador; a sala aparece sozinha para os amigos. |
 | 1.5.0 | Modo leve (era o Rustmit): a tela vai direto da placa de vídeo e o app usa bem menos processador. Mouse separado no Jogar junto (beta). |
 | 1.4.0 | Novo nome: Transmit. Mixer de quem assiste (volume de cada app), sons de aviso começando em 5% e pacote de sons opcional. |
@@ -88,3 +89,5 @@ cd app; npm install; npm start
 cd app; npm run dist
 ```
 Requer Windows 10 2004 ou mais novo.
+
+O GIF do Gekko veio do Tenor; o personagem é do VALORANT, da Riot Games, que não tem ligação com este projeto.

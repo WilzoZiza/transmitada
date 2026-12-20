@@ -79,6 +79,8 @@ export type State = {
   lanRooms: LanRoom[];
   notesOpen: null | "current" | "update";
   pad: PadState;
+  /** GIF aparecendo por cima do vídeo dessa transmissão (n muda a cada vez, para recomeçar do início) */
+  meme: null | { liveId: string; name: string; n: number };
 };
 
 export const useApp = create<State>(() => ({
@@ -110,6 +112,7 @@ export const useApp = create<State>(() => ({
   lanRooms: [],
   notesOpen: null,
   pad: { driver: "", asks: [], mine: null, device: "", odd: false, xi: [], real: {}, reserved: [], input: null },
+  meme: null,
 }));
 
 export const get = () => useApp.getState();

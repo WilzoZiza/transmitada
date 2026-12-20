@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Plus, SlidersHorizontal, StopCircle, X, ChartLineUp, DotsSixVertical, SpeakerSlash, Eye, FunnelSimple, Lightning, GameController, Mouse } from "@phosphor-icons/react";
+import { Plus, SlidersHorizontal, StopCircle, X, ChartLineUp, DotsSixVertical, SpeakerSlash, Eye, FunnelSimple, Lightning, GameController, Mouse, Gif } from "@phosphor-icons/react";
 import { useApp, set } from "@/core/store";
 import { openPicker, setLightMode } from "@/core/session";
 import { LIGHT_TIP } from "./Picker";
@@ -8,6 +8,7 @@ import { appChecked, peaks, setAppChecked, setAppVolume } from "@/core/audio";
 import { S, saveSettings } from "@/core/settings";
 import { canPad, canPadSlot, grantPad, dismissAsk, dropReserved, freeSlots, padActive, VIGEM_URL } from "@/core/pad";
 import { canInput, grantInput, inputActive, cursorColor, hook, onHook } from "@/core/input";
+import { canMeme, memeKey, sendMeme } from "@/core/meme";
 import { Switch } from "@/components/ui/switch";
 import type { Viewer } from "@/core/store";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 export function LivePanel() {
   const live = useApp(s => s.live), lives = useApp(s => s.lives);
+  const key = useApp(s => memeKey(s.settings));
   const [stats, setStats] = React.useState(true);
   if (!live) return null;
   const n = live.sources.length;
@@ -60,6 +62,7 @@ export function LivePanel() {
           </div>
         </div>
         <LightSwitch />
+        {canMeme() && <IconBtn icon={Gif} label={`Gekko no centro da tela de todo mundo${key ? ` (${key})` : ""}`} onClick={() => sendMeme()} />}
         <IconBtn icon={ChartLineUp} label="Estatísticas" active={stats} onClick={() => setStats(!stats)} />
         <Button variant="secondary" className="chamfer-sm" disabled={n >= MAX_SOURCES} onClick={() => openPicker({ mode: "add" })}><Plus weight="bold" /> Adicionar tela</Button>
         <Button variant="secondary" className="chamfer-sm" onClick={() => openPicker()}><SlidersHorizontal /> Alterar transmissão</Button>

@@ -10,6 +10,7 @@ import { watchLive, leaveWatch, waitForNick, checkPending, watchingId } from "./
 import { runAutotest } from "./autotest";
 import { rememberRoom } from "./rooms";
 import { usersChanged, livesChanged, playSound } from "./sounds";
+import { sendMeme } from "./meme";
 
 // ---------------------------------------------------------------- início
 export async function init() {
@@ -30,7 +31,7 @@ export async function init() {
   T.updateStatus().then((u: any) => onUpdateStatus(u));
   // "Reiniciar e atualizar" pela bandeja ou pela notificação do Windows: mesmo caminho do botão da interface
   T.onUpdateInstallRequest?.(() => { log("atualização pedida pela bandeja/notificação"); installUpdate(); });
-  T.onShortcut(() => { log("atalho global acionado"); shortcutToggle(); });
+  T.onShortcut((which?: string) => { log("atalho global acionado"); which === "meme" ? sendMeme() : shortcutToggle(); });
   T.onCursorRecapture?.((why: string) => recaptureForCursor(why));
   // Bandeja do Windows: o menu e a dica do ícone mostram se está ao vivo ou assistindo
   let lastTray = "";

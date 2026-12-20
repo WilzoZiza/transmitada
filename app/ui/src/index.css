@@ -130,3 +130,7 @@
 .spinner { width: 34px; height: 34px; border: 3px solid color-mix(in srgb, var(--foreground) 20%, transparent); border-top-color: var(--foreground); border-radius: 50%; animation: spin360 1s linear infinite; }
 @keyframes blink { 50% { opacity: .35; } }
 .blink { animation: blink 1s infinite; }
+/* GIF no centro da tela (3,7 s): entra crescendo e some no fim */
+.meme { animation: meme-in .25s ease-out, meme-out .3s ease-in 3.35s forwards; }
+@keyframes meme-in { from { opacity: 0; transform: scale(.7); } }
+@keyframes meme-out { to { opacity: 0; transform: scale(.85); } }

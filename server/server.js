@@ -239,7 +239,7 @@ const methods = {
     log(`entrou: ${nick} (v${version || "?"})`);
     dropDuplicates(c);
     setTimeout(pushPresence, 0);
-    return { id: c.id, owner: c.owner, lives: livesList(), users: usersList(), rtpCapabilities: null, features: ["multiwatch", "avatar", "peek", "kick", "appaudio", "plain", "pad", "padslot", "input"] };
+    return { id: c.id, owner: c.owner, lives: livesList(), users: usersList(), rtpCapabilities: null, features: ["multiwatch", "avatar", "peek", "kick", "appaudio", "plain", "pad", "padslot", "input", "meme"] };
   },
   // Espiar a sala sem entrar (seletor de salas do app): quem está online e quem está ao vivo. Pede a senha
   // (a mesma prova do login), não aparece para ninguém e a conexão é fechada pelo app logo depois.
@@ -457,6 +457,19 @@ const methods = {
     if (o) { log(`${o.client.nick} foi para o jogador ${l.pads.get(moved) + 1}`); notify(o.client.ws, "padGrant", { liveId: l.id, slot: l.pads.get(moved) }); }
     pushRoom(l);
     return { slot };
+  },
+
+  // ----- GIF no centro da tela de todos da transmissão (feature "meme"): quem transmite ou quem assiste aciona. Um por
+  // vez (o GIF dura 3,7 s): pedido no meio de outro é ignorado, então apertar sem parar não enche a tela de ninguém.
+  async meme(c, { liveId, name }) {
+    const l = lives.get(liveId); if (!l || (l.owner !== c && !l.viewers.has(c.id))) throw new Error("Você não está nessa transmissão");
+    if (!/^[a-z0-9-]{1,20}$/.test(String(name))) throw new Error("GIF inválido");
+    if (Date.now() - (l.memeAt || 0) < 4000) return { wait: true };
+    l.memeAt = Date.now();
+    const data = { liveId: l.id, name: String(name), nick: c.nick };
+    notify(l.owner.ws, "meme", data);
+    for (const v of l.viewers.values()) notify(v.client.ws, "meme", data);
+    return {};
   },
 
   // ----- mouse e teclado (feature "input", jogos simples): quem transmite libera cada pessoa. A seta de quem joga

@@ -1,8 +1,9 @@
 import * as React from "react";
-import { Keyboard, Palette, ArrowCircleUp, AppWindow, PencilSimple, Eraser, CircleNotch, CheckCircle, UserCircle, Cursor, ImageSquare, Trash, SpeakerHigh, Play, FolderOpen, GithubLogo, DownloadSimple, Export, CloudArrowDown } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Gif, Keyboard, Palette, ArrowCircleUp, AppWindow, PencilSimple, Eraser, CircleNotch, CheckCircle, UserCircle, Cursor, ImageSquare, Trash, SpeakerHigh, Play, FolderOpen, GithubLogo, DownloadSimple, Export, CloudArrowDown } from "@phosphor-icons/react";
 import { useApp, set } from "@/core/store";
 import { saveSettings, S, editTheme, selectTheme } from "@/core/settings";
 import { applyShortcutSetting, checkUpdate, installUpdate, downloadUpdate } from "@/core/session";
+import { MEME_KEY, memeKey, memeKeyFree } from "@/core/meme";
 import { THEMES, ACCENTS, CORNERS, currentTheme, applyAppearance } from "@/core/theme";
 import { T } from "@/core/util";
 import { chooseAvatar, setAvatar } from "@/core/avatar";
@@ -47,6 +48,7 @@ export function SettingsDialog() {
           {inRoom && <StreamSection />}
           <SoundSection />
           <ShortcutSection />
+          <MemeSection />
           <AppearanceSection />
           <UpdateSection />
         </div>
@@ -168,9 +170,56 @@ function accelFromEvent(e: React.KeyboardEvent) {
 }
 const Keys = ({ accel }: { accel: string }) => <KbdGroup>{accel.split("+").map((k, i) => <React.Fragment key={i}>{i > 0 && <span className="text-muted-foreground">+</span>}<Kbd>{k}</Kbd></React.Fragment>)}</KbdGroup>;
 
+// Campo que grava uma combinação de teclas. onStart solta o atalho atual (senão apertar a mesma combinação o dispararia).
+function KeyRecorder({ accel, rec, setRec, onStart, onStop, onPick, onError }: { accel: string; rec: boolean; setRec: (v: boolean) => void;
+  onStart: () => void; onStop: () => void; onPick: (accel: string) => Promise<any>; onError: (msg: string) => void }) {
+  const [partial, setPartial] = React.useState<string[]>([]);
+  return (
+    <button type="button" onFocus={() => { setRec(true); setPartial([]); onStart(); }} onBlur={() => { setRec(false); onStop(); }}
+      onKeyDown={async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const el = e.target as HTMLElement;
+        if (e.key === "Escape") return el.blur();
+        const r = accelFromEvent(e);
+        if (r.partial) return setPartial(r.partial);
+        if (r.error) return onError(r.error);
+        await onPick(r.accel!);
+        el.blur();
+      }}
+      className={cn("chamfer-sm flex h-11 flex-1 items-center justify-center rounded-lg border bg-background/60 px-3 outline-none", rec && "border-warning ring-2 ring-warning/30")}>
+      {rec ? (partial.length ? <Keys accel={partial.join("+") + "+…"} /> : <span className="text-sm text-muted-foreground">Aperte a combinação… (Esc cancela)</span>)
+        : accel ? <Keys accel={accel} /> : <span className="text-sm text-muted-foreground">Clique aqui e aperte as teclas</span>}
+    </button>
+  );
+}
+
+// ---------- GIF do Gekko ----------
+function MemeSection() {
+  const s = useApp(st => st.settings), key = memeKey(s);
+  const [rec, setRec] = React.useState(false), [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const check = async () => setMsg(await memeKeyFree() ? null : { ok: false, text: "Essa combinação já está em uso. Escolha outra." });
+  React.useEffect(() => { check(); }, []);
+  return (
+    <Section icon={Gif} title="Gekko no centro da tela">
+      <div className="flex items-center gap-3">
+        <video src="memes/gekko.webm" autoPlay loop muted playsInline className="chamfer-sm h-16 shrink-0 rounded-lg" />
+        <p className="text-xs text-muted-foreground">Durante uma transmissão, sua ou de um amigo, aperte o atalho: o Gekko aparece no centro da tela de todo mundo que está nela. Assistindo, a tecla G também serve.</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <KeyRecorder accel={key} rec={rec} setRec={setRec} onStart={() => T.setShortcut(null, "meme")} onStop={check}
+          onPick={accel => saveSettings({ memeKey: accel })} onError={text => setMsg({ ok: false, text })} />
+        {key !== MEME_KEY && <Button variant="ghost" size="sm" onClick={async () => { await saveSettings({ memeKey: MEME_KEY }); check(); }}><ArrowCounterClockwise /> Padrão</Button>}
+        {key && <Button variant="ghost" size="sm" onClick={async () => { await saveSettings({ memeKey: "" }); check(); }}><Eraser /> Limpar</Button>}
+      </div>
+      {msg && <p className={cn("text-xs", msg.ok ? "text-success" : "text-destructive")}>{msg.text}</p>}
+      <Row label="Mostrar também por cima do meu jogo quando eu transmito"><Switch checked={s.memeOnScreen !== false} onCheckedChange={v => saveSettings({ memeOnScreen: v })} /></Row>
+    </Section>
+  );
+}
+
 function ShortcutSection() {
   const s = useApp(st => st.settings);
-  const [rec, setRec] = React.useState(false), [partial, setPartial] = React.useState<string[]>([]);
+  const [rec, setRec] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok?: boolean; text: string } | null>(null);
   const check = async () => {
     const r = await applyShortcutSetting(true);
@@ -183,20 +232,8 @@ function ShortcutSection() {
       <p className="text-xs text-muted-foreground">Funciona de qualquer lugar, até com um jogo em tela cheia. Se você não está ao vivo, começa uma transmissão nova (com a última tela que você usou e suas configurações); se já está ao vivo, encerra.</p>
       <Row label="Ativar atalho global"><Switch checked={!!s.shortcutOn} onCheckedChange={async v => { await saveSettings({ shortcutOn: v }); if (v && !S().shortcut) setRec(true); check(); }} /></Row>
       <div className="flex items-center gap-2">
-        <button type="button" onFocus={() => { setRec(true); setPartial([]); T.setShortcut(null); }} onBlur={() => { setRec(false); check(); }}
-          onKeyDown={async (e) => {
-            e.preventDefault(); e.stopPropagation();
-            if (e.key === "Escape") return (e.target as HTMLElement).blur();
-            const r = accelFromEvent(e);
-            if (r.partial) return setPartial(r.partial);
-            if (r.error) return setMsg({ ok: false, text: r.error });
-            await saveSettings({ shortcut: r.accel, shortcutOn: true });
-            (e.target as HTMLElement).blur();
-          }}
-          className={cn("chamfer-sm flex h-11 flex-1 items-center justify-center rounded-lg border bg-background/60 px-3 outline-none", rec && "border-warning ring-2 ring-warning/30")}>
-          {rec ? (partial.length ? <Keys accel={partial.join("+") + "+…"} /> : <span className="text-sm text-muted-foreground">Aperte a combinação… (Esc cancela)</span>)
-            : s.shortcut ? <Keys accel={s.shortcut} /> : <span className="text-sm text-muted-foreground">Clique aqui e aperte as teclas</span>}
-        </button>
+        <KeyRecorder accel={s.shortcut || ""} rec={rec} setRec={setRec} onStart={() => T.setShortcut(null)} onStop={check}
+          onPick={accel => saveSettings({ shortcut: accel, shortcutOn: true })} onError={text => setMsg({ ok: false, text })} />
         <Button variant="ghost" size="sm" onClick={async () => { await saveSettings({ shortcut: "", shortcutOn: false }); check(); }}><Eraser /> Limpar</Button>
       </div>
       {msg && <p className={cn("text-xs", msg.ok === true ? "text-success" : msg.ok === false ? "text-destructive" : "text-muted-foreground")}>{msg.text}</p>}

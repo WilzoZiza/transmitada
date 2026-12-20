@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'">
+<!-- janela transparente por cima da tela de quem transmite (showMeme no main.js) -->
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+video { display: block; width: 100%; height: 100%; border-radius: 12px; animation: in .25s ease-out, out .3s ease-in 3.35s forwards; }
+@keyframes in { from { opacity: 0; transform: scale(.7); } }
+@keyframes out { to { opacity: 0; transform: scale(.85); } }
+</style>
+</head>
+<body><video src="gekko.webm" autoplay muted></video></body>
+</html>

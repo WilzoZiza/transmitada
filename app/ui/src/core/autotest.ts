@@ -11,6 +11,7 @@ import { savedRooms } from "./rooms";
 import { playSound } from "./sounds";
 import { grantPad, askPad, leavePad, readPad } from "./pad";
 import { grantInput, leaveInput, cursors, hook } from "./input";
+import { canMeme, memeKey } from "./meme";
 
 const screens = async () => { const srcs = await T.getSources(); return { srcs, screens: srcs.filter((s: any) => s.type === "screen") }; };
 const firstLive = async () => { while (!get().lives.length) await sleep(500); return get().lives[0]; };
@@ -565,6 +566,46 @@ export async function runAutotest(kind: string) {
       while (get().screen !== "app") await sleep(100);
       log("LAN entrou em", conn.url);
       await watchLive(await firstLive()); set({ statsOpen: true });
+    } else if (kind === "memehost") {
+      // GIF do Gekko, quem transmite: clica no botão e depois espera o de quem assiste (prints gif-transmitindo e gif-tela)
+      await startLive((await screens()).screens[0]);
+      while (!get().live?.viewers.length) await sleep(100);
+      await sleep(5000);
+      const btn = document.querySelector("[aria-label^='Gekko']") as HTMLElement | null;
+      log("GIF servidor aceita:", canMeme(), "| atalho:", memeKey(), "| botão:", !!btn);
+      btn?.click(); await sleep(300);
+      log("GIF outro pedido no meio:", JSON.stringify(await conn.req("meme", { liveId: get().live!.liveId, name: "gekko" })));
+      log("GIF nome inválido:", await conn.req("meme", { liveId: get().live!.liveId, name: "../x" }).then(() => "aceitou", (e: any) => e.message));
+      await sleep(1200); await T.shot("gif-tela"); await T.shot("gif-transmitindo");
+    } else if (kind === "memeview") {
+      // GIF do Gekko, quem assiste: ele tem que aparecer por cima do vídeo e não pode estar dentro do vídeo recebido (a
+      // janela de quem transmite fica fora da captura). Conta o azul do fundo do GIF no centro do vídeo. A janela vai para
+      // o lado, para não aparecer no centro do monitor capturado.
+      window.moveTo(1250, 0);
+      await watchLive(await firstLive());
+      const raw = () => [...document.querySelectorAll("video")].find(v => v.srcObject && v.videoWidth) as HTMLVideoElement | undefined;
+      const blue = () => {
+        const v = raw()!, h = Math.round(v.videoHeight * .4), c = new OffscreenCanvas(h, h), g = c.getContext("2d")!;
+        g.drawImage(v, (v.videoWidth - h) / 2, (v.videoHeight - h) / 2, h, h, 0, 0, h, h);
+        const p = g.getImageData(0, 0, h, h).data; let k = 0;
+        for (let i = 0; i < p.length; i += 4) if (p[i + 2] > 170 && p[i + 1] > 100 && p[i + 1] < 210 && p[i] < 100) k++;
+        return Math.round(k / (h * h) * 100);
+      };
+      while (!raw()) await sleep(100);
+      await sleep(2000);
+      const before = blue();
+      while (!get().meme) await sleep(20);
+      const t0 = performance.now(); await sleep(1100);
+      const box = document.querySelector("[data-slot='meme'] video")?.getBoundingClientRect(), tile = document.querySelector("[data-slot='meme']")!.getBoundingClientRect();
+      log("GIF por cima do vídeo:", box && `${Math.round(box.width)}x${Math.round(box.height)}`, "| fora do centro:", box && `${Math.round(box.x + box.width / 2 - tile.x - tile.width / 2)},${Math.round(box.y + box.height / 2 - tile.y - tile.height / 2)} px`);
+      log("GIF azul dentro do vídeo recebido: antes", before + "%", "durante", blue() + "%");
+      await T.shot("gif-assistindo");
+      while (get().meme) await sleep(20);
+      log("GIF sumiu depois de", Math.round(performance.now() - t0), "ms");
+      await sleep(1500);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "g" }));
+      for (let i = 0; i < 100 && !get().meme; i++) await sleep(20);
+      log("GIF pela tecla G de quem assiste:", !!get().meme); await sleep(1500); log("GIF fim do teste");
     } else if (kind === "rooms") {
       // Seletor de salas + novidades. Começa na tela inicial (sem entrar). Salas: TRANSMITADA_SERVER (ativa),
       // a mesma porta + 100 (ativa, rodar um 2º servidor) e + 200 (desligada). Depois testa a troca de sala.
