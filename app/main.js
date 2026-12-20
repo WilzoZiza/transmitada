@@ -778,6 +778,7 @@ async function busyPorts(port, rtcPort) {
 // Portas no roteador: nat.js fala direto com o roteador (UPnP/NAT-PMP). O componente do Windows (HNetCfg) fica
 // só como último recurso: ele depende de serviços do Windows e falhava em roteadores com UPnP ligado.
 const nat = require("./nat.js");
+const lanRooms = require("./lan.js");   // modo LAN: a sala aparece sozinha para quem está na mesma rede
 async function windowsUpnpMap(lan, port, rtcPort) {
   const lines = hostPorts(port, rtcPort).map(([p, n]) => `try { $m.Remove(${n},'${p}') } catch {}; $m.Add(${n},'${p}',${n},'${lan}',$true,'${ID}') | Out-Null`);
   const r = await ps(`$n = New-Object -ComObject HNetCfg.NATUPnP; $m = $n.StaticPortMappingCollection; if ($m -eq $null) { 'sem-upnp'; exit }; ${lines.join("; ")}; 'ok'`);
@@ -817,7 +818,7 @@ async function ensureFirewall() {
 
 // Teste (TRANSMITADA_HOST_TEST=1): portas de TRANSMITADA_HOST_PORT/_RTC, sem mexer no roteador nem no firewall
 const HOST_TEST = !!process.env.TRANSMITADA_HOST_TEST;
-async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_PORT || DEFAULT_PORT, rtcPort = +process.env.TRANSMITADA_HOST_RTC || DEFAULT_RTC } = {}) {
+async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_PORT || DEFAULT_PORT, rtcPort = +process.env.TRANSMITADA_HOST_RTC || DEFAULT_RTC, lanOnly = false, name = "" } = {}) {
   if (hosted) return hosted.info;
   const busy = await busyPorts(port, rtcPort);
   if (busy.length) {
@@ -827,17 +828,22 @@ async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_POR
       `"Entrar" com o servidor 127.0.0.1:${port}.`);
   }
   const s = readSettings();
-  password = password || s.hostPassword || crypto.randomBytes(6).toString("base64url");
+  // Modo LAN (lanOnly): senha própria, só com números (fácil de falar para quem está do lado)
+  password = password || (lanOnly ? s.hostLanPassword || String(crypto.randomInt(100000, 1000000)) : s.hostPassword || crypto.randomBytes(6).toString("base64url"));
   const lan = lanIp();
-  const [pub, firewall, gateway] = await Promise.all([publicIp(), HOST_TEST || ensureFirewall(), gatewayIp(lan)]);
+  if (lanOnly && lan === "127.0.0.1") throw new Error("este PC não está em nenhuma rede. Ligue o cabo ou o Wi-Fi e tente de novo.");
+  // Modo LAN: não procura o IP público nem mexe no roteador (funciona até sem internet)
+  const [pub, firewall, gateway] = await Promise.all([lanOnly ? null : publicIp(), HOST_TEST || ensureFirewall(), lanOnly ? null : gatewayIp(lan)]);
   // TRANSMITADA_HOST_TEST: não mexe no roteador; TRANSMITADA_NAT_FAKE=<nat>[,<porta aberta 0/1>] simula a rede
   const fake = process.env.TRANSMITADA_NAT_FAKE;
-  const ports = HOST_TEST
+  const ports = lanOnly ? { ok: true, method: "lan", nat: "direct", why: "", gateway: null, close: async () => {} }
+    : HOST_TEST
     ? { ok: fake ? fake.split(",")[1] === "1" : false, method: null, nat: fake ? fake.split(",")[0] : "unknown", why: fake ? "simulado" : "teste", gateway, close: async () => {} }
     : await nat.openPorts({ lan, gateway, publicIp: pub, ports: hostPorts(port, rtcPort), desc: ID,
         windowsFallback: () => windowsUpnpMap(lan, port, rtcPort) });
   const upnp = ports.ok;
-  console.log("[servidor] portas", upnp ? `ok (${ports.method})` : "não", "| rede", ports.nat, "| IP público", pub ? "ok" : "desconhecido");
+  if (lanOnly) console.log("[servidor] modo LAN: só a rede local, roteador não foi mexido | IP", lan);
+  else console.log("[servidor] portas", upnp ? `ok (${ports.method})` : "não", "| rede", ports.nat, "| IP público", pub ? "ok" : "desconhecido");
   // O mediasoup precisa achar o worker fora do .asar
   process.env.MEDIASOUP_WORKER_BIN = workerBin();
   const { startServer } = require("./embedded-server.js");
@@ -851,28 +857,40 @@ async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_POR
     delete require.cache[require.resolve("./embedded-server.js")];
     throw e;
   }
-  const info = { running: true, publicIp: pub, lanIp: lan, port, rtcPort, password, upnp, firewall, address: `${pub || lan}:${port}`,
+  const beacon = lanOnly ? lanRooms.answer({ name, port, version: app.getVersion() }) : null;
+  const info = { running: true, lanOnly, name, publicIp: pub, lanIp: lan, port, rtcPort, password, upnp, firewall, address: `${pub || lan}:${port}`,
     nat: ports.nat, wanIp: ports.nat === "double" || ports.nat === "cgnat" ? ports.wanIp : undefined, gateway: ports.gateway || null, natWhy: ports.why || "" };
-  hosted = { srv, info, ports };
-  writeSettings({ ...readSettings(), hostEnabled: true, hostPassword: password });
-  // Se a operadora trocar o IP, reinicia anunciando o novo
+  hosted = { srv, info, ports, beacon };
+  writeSettings({ ...readSettings(), hostEnabled: true, hostLan: lanOnly, [lanOnly ? "hostLanPassword" : "hostPassword"]: password });
+  // Se o IP mudar (a operadora troca o público; no modo LAN, o roteador dá outro a este PC), reinicia anunciando o novo
   clearInterval(ipWatch);
   ipWatch = setInterval(async () => {
     if (!hosted) return;
-    const now = await publicIp();
-    if (now && now !== hosted.info.publicIp) {
-      console.log("[servidor] IP público mudou: reiniciando o servidor");
-      await stopHosting(true); const i = await startHosting({ password, port, rtcPort });
-      win?.webContents.send("host:changed", i);
+    if (lanOnly) {
+      // só troca quando o IP anunciado sumiu deste PC (uma VPN que liga não derruba a sala); sem rede, espera voltar
+      const mine = Object.values(os.networkInterfaces()).flat().some(i => i.address === lan);
+      if (mine || lanIp() === "127.0.0.1") return;
+    } else {
+      const now = await publicIp();
+      if (!now || !hosted || now === hosted.info.publicIp) return;
     }
-  }, 5 * 60 * 1000);
+    console.log(`[servidor] IP ${lanOnly ? "na rede local" : "público"} mudou: reiniciando o servidor`);
+    try {
+      await stopHosting(true); const i = await startHosting({ password, port, rtcPort, lanOnly, name });
+      win?.webContents.send("host:changed", i);
+    } catch (e) { console.error("[servidor] não voltou depois da troca de IP:", e); win?.webContents.send("host:changed", { running: false }); }
+  }, lanOnly ? 15000 : 5 * 60 * 1000);
   return info;
 }
 async function stopHosting(keepEnabled) {
   clearInterval(ipWatch);
   if (!hosted) return;
-  const { srv, ports } = hosted; hosted = null;
+  const { srv, ports, beacon, info: { port, rtcPort } } = hosted; hosted = null;
+  beacon?.close();
   try { await srv.stop(); } catch (e) { console.warn(e); }
+  // o worker de mídia solta as portas um instante depois de fechar: sem esperar (máx. 3 s), religar logo em seguida
+  // (troca de senha/IP) às vezes achava as portas "em uso" e o servidor não voltava
+  for (let i = 0; i < 30 && (await busyPorts(port, rtcPort)).length; i++) await new Promise(r => setTimeout(r, 100));
   // espera fechar (máx. 4 s): ao reiniciar (senha/IP novo) as mesmas portas são abertas logo em seguida
   await Promise.race([ports.close().catch(e => console.warn("[nat] fechar portas:", e.message)), new Promise(r => setTimeout(r, 4000))]);
   // o require fica em cache; limpa para poder iniciar de novo do zero
@@ -887,15 +905,16 @@ ipcMain.handle("host:password", async (_e, password) => {
   password = String(password || "").trim();
   if (password.length < 4 || /\s/.test(password)) return { error: "A senha precisa ter pelo menos 4 caracteres, sem espaços." };
   if (!hosted) return { error: "O servidor não está ligado." };
-  const { port, rtcPort } = hosted.info;
+  const { port, rtcPort, lanOnly, name } = hosted.info;
   try {
     await stopHosting(true);
-    const info = await startHosting({ password, port, rtcPort });
+    const info = await startHosting({ password, port, rtcPort, lanOnly, name });
     console.log("[servidor] senha trocada: servidor reiniciado");
     return info;
   } catch (e) { console.error(e); return { error: e.message }; }
 });
 ipcMain.handle("host:status", () => hosted ? hosted.info : { running: false });
+ipcMain.handle("lan:find", () => lanRooms.find());
 app.on("before-quit", (e) => {
   if (hosted) { e.preventDefault(); stopHosting(true).finally(() => app.exit(0)); }
 });

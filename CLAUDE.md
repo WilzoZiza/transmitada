@@ -27,6 +27,7 @@ nesta branch. A branch `rustmit` fica só como histórico; não há mais um segu
 |---|---|
 | `app/main.js` | Processo principal do Electron: janela, captura (DXGI), áudio por app (spawn do AudioHelper), servidor hospedado (UPnP + firewall), atualizador, atalho global, log |
 | `app/nat.js` | Abrir portas no roteador (UPnP direto via SSDP/SOAP, NAT-PMP, HNetCfg como último recurso) e diagnóstico da rede (CGNAT / dois roteadores) |
+| `app/lan.js` | Modo LAN: achar na rede local a sala de quem hospeda (pergunta por broadcast UDP, resposta direta) |
 | `app/preload.js` | Ponte `window.transmitada` (IPC) para a interface |
 | `app/ui/` | Interface React + Vite + Tailwind 4 + shadcn/Dice UI + Phosphor (build → `app/renderer-dist/`) |
 | `app/ui/src/core/` | Lógica sem tela: `conn` (WebSocket/login HMAC), `live` (transmitir, várias telas), `watch` (assistir, liga/desliga telas), `audio` (mixer), `session` (login, hospedar, seletor, atalho, update), `theme`, `settings`, `store` (zustand), `autotest` |
@@ -82,7 +83,10 @@ os dois logam a seta do outro. Os cliques caem no meio do monitor principal: abr
 (TopMost) que registra cliques/teclas. `TRANSMITADA_INPUT_CAPTURE=1` no host deixa as setas aparecerem na captura e nos
 prints; log `MOUSE` e `[mouse]`; `TRANSMITADA_INPUT_HOOK=1` no `inputhost` liga o "Mouse separado": no lugar da janela
 de teste, rodar o jogo falso `engine/target/release/examples/fakegame.exe <log> <segundos>` (`cargo build --release -p
-transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `lightswitch` (chave
+transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `lanhost` + `lanview` (modo LAN: o `lanhost` hospeda com
+`TRANSMITADA_HOST_TEST=1`, confere a senha de 6 números, troca pela `TRANSMITADA_PASSWORD` e transmite; o `lanview` começa na
+tela inicial, espera a sala aparecer, clica, digita a senha e assiste; os dois com a mesma `TRANSMITADA_LAN_PORT` para não
+misturar com o app real; log `LAN`, prints `lan-host`/`lan-login`), `lightswitch` (chave
 do modo leve: print do seletor `leve-seletor`, transmite e desliga/religa pela chave da barra; log `LEVE ... usando=
 mesma transmissão=`), `theater`, `picker`, `livepicker`, `settings`, `themeedit`, `home`, `fpsbench`, `hostserver`.
 - O modo leve vem ligado: `host`/`multihost`/`restart`/`alter` num servidor local transmitem a tela principal por ele
@@ -355,3 +359,13 @@ mesma transmissão=`), `theater`, `picker`, `livepicker`, `settings`, `themeedit
 - AudioHelper em Rust (no lugar do C# desde a versão do modo leve; veio do Rustmit): mesmo protocolo do C#; exe de
   ~600 KB (antes 41 MB), `list` 0,12 s (antes 0,7 s), memória ~10 MB por processo (antes ~50–60 MB). CRT estático
   (`engine/.cargo/config.toml`). Tema "Rustmit" (verde/ciano) ficou como mais uma opção em `core/theme.ts`.
+- Modo LAN (botão "Na rede local", `lanOnly` no `startHosting`): não procura o IP público nem mexe no roteador (funciona sem
+  internet); o convite sai com o IP local. Senha própria `settings.hostLanPassword` (6 números, para falar em voz alta),
+  separada da `hostPassword`; `settings.hostLan` diz qual modo religar sozinho. A sala aparece em "Na sua rede"
+  (`core/lan.ts`, só com a tela inicial aberta): **quem procura pergunta** por broadcast na UDP 47800 e quem hospeda responde,
+  porque o firewall do Windows deixa entrar a resposta de um broadcast que o PC acabou de mandar (quem entra não precisa de
+  regra nem de administrador). A resposta leva apelido, versão e porta, nunca a senha. Só o modo LAN responde; hospedar
+  pela internet não se anuncia na rede. Apps até a 1.5.1 não procuram: entram digitando o endereço. O IP local é conferido
+  a cada 15 s (o `stopHosting` espera o worker do mediasoup soltar as portas antes de religar; sem isso a troca de senha
+  falhava às vezes, porque na LAN não há a demora do roteador) e o servidor só reinicia se o IP anunciado sumiu do PC. Testado só com tudo no mesmo PC: **falta testar entre
+  dois PCs** (firewall e Wi-Fi de verdade).

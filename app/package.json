@@ -62,6 +62,7 @@
       "preload.js",
       "embedded-server.js",
       "nat.js",
+      "lan.js",
       "zip.js",
       "package.json"
     ],

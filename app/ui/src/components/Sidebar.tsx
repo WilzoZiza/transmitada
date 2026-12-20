@@ -72,11 +72,15 @@ export function Sidebar() {
         <div className="chamfer glass mt-3 flex flex-col gap-2 rounded-lg border p-2.5">
           <div className="flex items-center gap-2">
             <HardDrives size={16} className={host.upnp && host.firewall && !hostBlocked(host) ? "text-success" : "text-warning"} />
-            <b className="flex-1 text-sm">Seu servidor</b>
+            <b className="flex-1 text-sm">Seu servidor{host.lanOnly && " · LAN"}</b>
             <IconBtn icon={Power} label="Desligar o servidor (todos caem)" size={16} className="size-7"
               onClick={() => { if (confirm("Desligar o servidor? Todo mundo conectado nele vai cair.")) stopHosting(); }} />
           </div>
           <code className="select-text break-all text-xs text-muted-foreground">{host.address || `${host.publicIp || "?"}:${host.port}`}</code>
+          {host.lanOnly && <>
+            <p className="text-xs text-muted-foreground">Senha: <span className="select-text font-mono text-sm font-semibold text-foreground">{host.password}</span></p>
+            <p className="text-[11px] leading-snug text-muted-foreground">Só entra quem está na sua rede. A sala aparece sozinha na tela inicial deles.</p>
+          </>}
           <HostNetworkNotes host={host} />
           <div className="flex gap-1.5">
             <Button size="sm" variant="secondary" className="chamfer-sm flex-1" onClick={copyInvite}><Copy /> Copiar convite</Button>
@@ -192,7 +196,7 @@ function HostNetworkNotes({ host }: { host: HostInfo }) {
   const routerLink = host.gateway
     ? <> na página do roteador (<a href={`http://${host.gateway}/`} target="_blank" className="underline">{host.gateway}</a>)</>
     : " na página do roteador";
-  if (!host.publicIp) notes.push("Não descobri seu IP público.");
+  if (!host.publicIp && !host.lanOnly) notes.push("Não descobri seu IP público.");
   if (host.nat === "cgnat") {
     notes.push(<>
       Sua operadora divide o IP com outros clientes (CGNAT){host.wanIp ? `: o roteador recebe ${host.wanIp}` : ""}. Ninguém de fora

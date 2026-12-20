@@ -19,6 +19,8 @@ Transmita a tela do seu PC para os amigos, em alta qualidade, sem depender do Di
 - **Lista de quem está ao vivo**: abriu, clicou, assistiu.
 - **Salas ativas**: os servidores em que você já entrou aparecem na tela inicial (só os que estão no ar, com quem está
   lá), e dá para trocar de sala pela barra lateral.
+- **Modo LAN**: hospede só para quem está na mesma rede. Não mexe no roteador, funciona até sem internet e a sala
+  aparece sozinha na tela inicial dos amigos.
 - **Fica na bandeja do Windows** (os ícones perto do relógio): fechar a janela não derruba a transmissão.
 - **Atualiza sozinho** e mostra as novidades de cada versão no menu, sem atrapalhar. Tem temas de cores.
 
@@ -30,6 +32,14 @@ Transmita a tela do seu PC para os amigos, em alta qualidade, sem depender do Di
 3. Pronto: clique em *Transmitir minha tela* ou em quem está ao vivo para assistir.
 
 Só **uma pessoa** precisa hospedar. Todo o resto só entra.
+
+### Todo mundo na mesma rede (LAN)
+1. Quem hospeda escolhe um apelido e clica em *Na rede local*. O cartão *Seu servidor* mostra o endereço e uma senha de
+   6 números.
+2. Os outros abrem o Transmit: a sala aparece em *Na sua rede*. É só clicar nela e digitar a senha.
+
+Se a sala não aparecer, digite o endereço do cartão no campo *Servidor*. Wi-Fi de visitantes e alguns roteadores não
+deixam um aparelho falar com o outro: nesse caso, use a rede principal ou o cabo.
 
 ### Os amigos não conseguem entrar?
 O app tenta abrir as portas no roteador sozinho (UPnP). Se o cartão *Seu servidor* na barra lateral avisar que não

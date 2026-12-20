@@ -8,7 +8,9 @@ export type Source = { id: string; name: string; type: "screen" | "window"; thum
 export type AudioApp = { exe: string; path: string; name: string; title: string; pids: number[]; audio: boolean; playing: boolean; self: boolean; icon?: string | null };
 export type HostInfo = { running: boolean; publicIp?: string | null; lanIp?: string; port?: number; rtcPort?: number; password?: string; upnp?: boolean; firewall?: boolean; address?: string;
   /** rede: "direct" (ok), "cgnat" (operadora divide o IP), "double" (modem + roteador), "unknown" */
-  nat?: "direct" | "cgnat" | "double" | "unknown"; wanIp?: string; gateway?: string | null; natWhy?: string };
+  nat?: "direct" | "cgnat" | "double" | "unknown"; wanIp?: string; gateway?: string | null; natWhy?: string;
+  /** modo LAN: só a rede local (sem IP público nem roteador) */
+  lanOnly?: boolean; name?: string };
 // Tela recebida: `key` = "<liveId>:<espaço>" (quem assiste pode estar em várias transmissões ao mesmo tempo)
 export type Tile = { key: string; liveId: string; slot: string; label: string; on: boolean; stream: MediaStream; trackId: string; consumerId: string };
 export type Overlay = { text: string; spinner?: boolean; back?: boolean };
@@ -31,6 +33,8 @@ export type PadState = { driver: "" | "ok" | "missing"; asks: { id: string; nick
 // Salas (servidores) em que você já entrou e o que a espiada de cada uma achou
 export type SavedRoom = { server: string; password: string; last: number };
 export type RoomStatus = SavedRoom & { url: string; status: "checking" | "on" | "off"; users?: string[]; lives?: { nick: string; title: string }[]; needPass?: boolean };
+// Sala achada na rede local (modo LAN): name = apelido de quem hospeda
+export type LanRoom = { id: string; name: string; version: string; address: string; port: number };
 // Novidades: tópicos das notas de cada versão (título + detalhe)
 export type NoteList = { version: string; items: { t: string; d: string }[] }[];
 export type UpdateState = { state: string; version?: string; percent?: number; error?: string; notes?: NoteList };
@@ -39,7 +43,7 @@ export type State = {
   appInfo: any;
   settings: any;
   screen: "loading" | "login" | "app";
-  loginBusy: "" | "login" | "host";
+  loginBusy: "" | "login" | "host" | "hostlan";
   loginError: string;
   connected: boolean;
   nick: string;
@@ -70,6 +74,7 @@ export type State = {
   // novidades da versão atual (depois de atualizar) e qual painel de novidades está aberto
   currentNotes: { version: string; list: NoteList } | null;
   rooms: RoomStatus[];
+  lanRooms: LanRoom[];
   notesOpen: null | "current" | "update";
   pad: PadState;
 };
@@ -100,6 +105,7 @@ export const useApp = create<State>(() => ({
   updateDismissed: "",
   currentNotes: null,
   rooms: [],
+  lanRooms: [],
   notesOpen: null,
   pad: { driver: "", asks: [], mine: null, device: "", odd: false, xi: [], real: {}, reserved: [], input: null },
 }));

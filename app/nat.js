@@ -190,4 +190,4 @@ async function openPorts({ lan, gateway, publicIp, ports, desc = "Transmitada", 
   return res;
 }
 
-module.exports = { openPorts, classify, ssdpSearch, findIgd, pmpExternal };
+module.exports = { openPorts, classify, ssdpSearch, findIgd, pmpExternal, isPrivate };

@@ -1,8 +1,9 @@
 // Seletor de salas: só as salas (servidores) já usadas que estão de pé agora, com quem está nelas.
 import * as React from "react";
-import { DoorOpen, X, CircleNotch, ArrowsLeftRight, Lock } from "@phosphor-icons/react";
+import { DoorOpen, X, CircleNotch, ArrowsLeftRight, Lock, WifiHigh } from "@phosphor-icons/react";
 import { useApp, type RoomStatus } from "@/core/store";
 import { activeRooms, forgetRoom, refreshRooms, roomLabel, roomUrl, watchRooms } from "@/core/rooms";
+import { watchLan } from "@/core/lan";
 import { switchRoom } from "@/core/session";
 import { conn } from "@/core/conn";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,7 +18,8 @@ function summary(users: string[], lives: { nick: string }[]) {
   return `${users.length} online · ${users.length > 2 ? `${names} e mais ${users.length - 2}` : names}`;
 }
 
-export function RoomRow({ room, onPick, busy, current }: { room: RoomStatus; onPick: (r: RoomStatus) => void; busy?: boolean; current?: boolean }) {
+// label = nome no lugar do endereço (salas achadas na rede local, que não têm o "Esquecer")
+export function RoomRow({ room, onPick, busy, current, label }: { room: RoomStatus; onPick: (r: RoomStatus) => void; busy?: boolean; current?: boolean; label?: string }) {
   const lives = room.lives || [];
   if (current) busy = false;
   const pick = () => !busy && !current && onPick(room);
@@ -34,7 +36,7 @@ export function RoomRow({ room, onPick, busy, current }: { room: RoomStatus; onP
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold">{roomLabel(room)}</span>
+          <span className="truncate text-sm font-semibold" title={roomLabel(room)}>{label || roomLabel(room)}</span>
           {lives.length > 0 && <LiveBadge small />}
           {current && <span className="ml-auto shrink-0 rounded bg-success/15 px-1.5 text-[10px] font-semibold text-success">conectado</span>}
         </div>
@@ -44,7 +46,7 @@ export function RoomRow({ room, onPick, busy, current }: { room: RoomStatus; onP
             : "sala ativa"}
         </div>
       </div>
-      {current ? null : busy ? <CircleNotch size={16} className="animate-spin text-muted-foreground" /> : (
+      {current || (label && !busy) ? null : busy ? <CircleNotch size={16} className="animate-spin text-muted-foreground" /> : (
         <IconBtn icon={X} label="Esquecer esta sala" size={14} className="size-7 opacity-0 group-hover/room:opacity-100 focus-visible:opacity-100"
           onClick={e => { e.stopPropagation(); forgetRoom(room.server); }} />
       )}
@@ -52,11 +54,32 @@ export function RoomRow({ room, onPick, busy, current }: { room: RoomStatus; onP
   );
 }
 
+// Salas achadas na rede local (modo LAN). Com a senha já salva, entra com um clique, igual às outras.
+const lanUrl = (r: { address: string; port: number }) => roomUrl(`${r.address}:${r.port}`);
+export function LoginLan({ onPick }: { onPick: (r: RoomStatus) => void }) {
+  const lan = useApp(s => s.lanRooms), rooms = useApp(s => s.rooms), busy = useApp(s => s.loginBusy);
+  React.useEffect(() => watchLan(), []);
+  if (!lan.length) return null;
+  return (
+    <div className="flex flex-col gap-1.5" data-slot="lan-rooms">
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><WifiHigh size={14} /> Na sua rede</div>
+      <div className="-mr-1 flex max-h-[186px] flex-col gap-1.5 overflow-y-auto pr-1">
+        {lan.map(r => {
+          const saved = rooms.find(x => x.url === lanUrl(r));
+          const room: RoomStatus = { last: 0, password: "", ...saved, server: `${r.address}:${r.port}`, url: lanUrl(r), status: "on", needPass: !saved?.password || saved.needPass };
+          return <RoomRow key={r.id} room={room} label={`Sala de ${r.name || r.address}`} onPick={onPick} busy={busy === "login"} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
 // Tela inicial: lista discreta acima do formulário. Some quando nenhuma sala salva está ativa.
 export function LoginRooms({ onPick }: { onPick: (r: RoomStatus) => void }) {
-  const rooms = useApp(s => s.rooms), busy = useApp(s => s.loginBusy);
+  const rooms = useApp(s => s.rooms), busy = useApp(s => s.loginBusy), lan = useApp(s => s.lanRooms);
   React.useEffect(() => watchRooms(), []);
-  const on = activeRooms(rooms);
+  const onLan = new Set(lan.map(lanUrl));   // essas já aparecem em "Na sua rede"
+  const on = activeRooms(rooms).filter(r => !onLan.has(r.url));
   const checking = rooms.some(r => r.status === "checking");
   if (!on.length && !checking) return null;
   return (

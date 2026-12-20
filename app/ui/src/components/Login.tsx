@@ -1,5 +1,5 @@
 import * as React from "react";
-import { SignIn, HardDrives, CircleNotch, Lock, User, Globe, GearSix } from "@phosphor-icons/react";
+import { SignIn, CircleNotch, Lock, User, Globe, GearSix, WifiHigh } from "@phosphor-icons/react";
 import { useApp, set } from "@/core/store";
 import { doLogin, doHost } from "@/core/session";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { VersionNotes } from "./Notes";
-import { LoginRooms } from "./Rooms";
+import { LoginLan, LoginRooms } from "./Rooms";
 import { IconBtn } from "./bits";
 import type { RoomStatus } from "@/core/store";
 
@@ -52,6 +52,7 @@ export function Login() {
         </div>
 
 
+        <LoginLan onPick={pickRoom} />
         <LoginRooms onPick={pickRoom} />
 
         <div className="grid gap-1.5">
@@ -75,12 +76,18 @@ export function Login() {
         </Button>
         {error && <p className="text-sm text-destructive">{error}</p>}
 
-        <div className="flex items-center gap-3 text-xs text-muted-foreground"><Separator className="flex-1" />ou<Separator className="flex-1" /></div>
-        <Button type="button" variant="secondary" size="lg" className="chamfer-sm" disabled={!!busy} onClick={() => doHost(nick)}>
-          {busy === "host" ? <CircleNotch className="animate-spin" /> : <HardDrives />} {busy === "host" ? "Ligando servidor… (o Windows pode pedir permissão)" : "Hospedar servidor neste PC"}
-        </Button>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground"><Separator className="flex-1" />ou hospede neste PC<Separator className="flex-1" /></div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="secondary" size="lg" className="chamfer-sm" disabled={!!busy} onClick={() => doHost(nick)}>
+            {busy === "host" ? <CircleNotch className="animate-spin" /> : <Globe />} Pela internet
+          </Button>
+          <Button type="button" variant="secondary" size="lg" className="chamfer-sm" data-slot="host-lan" disabled={!!busy} onClick={() => doHost(nick, true)}>
+            {busy === "hostlan" ? <CircleNotch className="animate-spin" /> : <WifiHigh />} Na rede local
+          </Button>
+        </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {"Seu PC vira o servidor do grupo: o app abre as portas no roteador e te dá um convite para mandar aos amigos."}
+          {busy === "host" || busy === "hostlan" ? "Ligando o servidor… o Windows pode pedir permissão."
+            : <><b>Pela internet:</b> o app abre as portas no roteador e te dá um convite para mandar aos amigos. <b>Na rede local:</b> só para quem está na mesma rede; a sala aparece sozinha para eles.</>}
         </p>
       </form>
     </div>

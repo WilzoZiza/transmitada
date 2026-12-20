@@ -509,6 +509,37 @@ export async function runAutotest(kind: string) {
       await sleep(8000);
       log("HOSTPASS depois:", "usuários", get().users.length, JSON.stringify(get().users.map((u: any) => u.nick || u)));
       await T.shot("hostpass-after");
+    } else if (kind === "lanhost") {
+      // Modo LAN, quem hospeda (usar com TRANSMITADA_HOST_TEST=1): cartão "Seu servidor · LAN" e transmite para o lanview
+      // (a senha gerada é trocada pela TRANSMITADA_PASSWORD: o servidor reinicia e precisa continuar só na LAN)
+      await sleep(1500);
+      const pin = get().host?.password || "";
+      let back = 0;   // várias trocas seguidas: as portas precisam estar livres toda vez que o servidor religa
+      for (const pw of ["troca-1", "troca-2", "troca-3", "troca-4", "troca-5", get().appInfo.autotestPassword]) if (await changeHostPassword(pw)) back++;
+      log("LAN trocas de senha em que o servidor voltou:", `${back}/6`);
+      const h = get().host;
+      log("LAN host:", h?.address, "| só LAN:", !!h?.lanOnly, "| IP público:", h?.publicIp ?? "não procurou", "| senha gerada com 6 números:", /^\d{6}$/.test(pin), "| salvou:", S().hostLan);
+      await T.shot("lan-host");
+      await startLive((await screens()).screens[0]);
+    } else if (kind === "lanview") {
+      // Modo LAN, quem entra: começa na tela inicial, espera a sala aparecer sozinha, clica nela, digita a senha e assiste
+      const t0 = performance.now();
+      while (!get().lanRooms.length) await sleep(100);
+      const r = get().lanRooms[0];
+      log("LAN achou:", r.name, `${r.address}:${r.port}`, `em ${Math.round(performance.now() - t0)} ms`);
+      await sleep(300); await T.shot("lan-login");
+      (document.querySelector("[data-slot='lan-rooms'] [role='button']") as HTMLElement | null)?.click();
+      await sleep(200);
+      log("LAN clicou: servidor =", (document.querySelector("#srv") as HTMLInputElement).value, "| foco na senha:", document.activeElement?.id === "pw");
+      const type = (id: string, v: string) => {
+        const el = document.querySelector(id) as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      type("#pw", get().appInfo.autotestPassword); type("#nk", "lanview"); await sleep(100);
+      (document.querySelector("form button[type='submit']") as HTMLElement | null)?.click();
+      while (get().screen !== "app") await sleep(100);
+      log("LAN entrou em", conn.url);
+      await watchLive(await firstLive()); set({ statsOpen: true });
     } else if (kind === "rooms") {
       // Seletor de salas + novidades. Começa na tela inicial (sem entrar). Salas: TRANSMITADA_SERVER (ativa),
       // a mesma porta + 100 (ativa, rodar um 2º servidor) e + 200 (desligada). Depois testa a troca de sala.
