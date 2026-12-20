@@ -86,8 +86,7 @@ os dois logam a seta do outro. Os cliques caem no meio do monitor principal: abr
 (TopMost) que registra cliques/teclas. `TRANSMITADA_INPUT_CAPTURE=1` no host deixa as setas aparecerem na captura e nos
 prints; log `MOUSE` e `[mouse]`; `TRANSMITADA_INPUT_HOOK=1` no `inputhost` liga o "Mouse separado": no lugar da janela
 de teste, rodar o jogo falso `engine/target/release/examples/fakegame.exe <log> <segundos>` (`cargo build --release -p
-transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `memehost` + `memeview` (GIF do Gekko: botão, limite, tecla G, e se o GIF ficou fora do vídeo capturado;
-`TRANSMITADA_MEME_CAPTURE=1` no host é a contraprova; log `GIF`, prints `gif-*`), `lanhost` + `lanview` (modo LAN: o `lanhost` passa pelas telas novas e tira prints, hospeda com
+transmit-hook --example fakegame`), que registra o que chega, a seta que o jogo vê, o foco e a seta real), `lanhost` + `lanview` (modo LAN: o `lanhost` passa pelas telas novas e tira prints, hospeda com
 `TRANSMITADA_HOST_TEST=1`, confere a senha de 6 números, troca pela `TRANSMITADA_PASSWORD` e transmite; o `lanview` começa na
 tela inicial, espera a sala aparecer, clica, digita a senha e assiste; os dois com a mesma `TRANSMITADA_LAN_PORT` para não
 misturar com o app real; no `lanhost`, `TRANSMITADA_SERVER` = IP digitado no lugar da sugestão e `TRANSMITADA_IPS_FAKE="IP=placa,…"`
@@ -364,12 +363,6 @@ mesma transmissão=`), `theater`, `picker`, `livepicker`, `settings`, `themeedit
 - AudioHelper em Rust (no lugar do C# desde a versão do modo leve; veio do Rustmit): mesmo protocolo do C#; exe de
   ~600 KB (antes 41 MB), `list` 0,12 s (antes 0,7 s), memória ~10 MB por processo (antes ~50–60 MB). CRT estático
   (`engine/.cargo/config.toml`). Tema "Rustmit" (verde/ciano) ficou como mais uma opção em `core/theme.ts`.
-- GIF do Gekko no centro da tela (1.8.0, a pedido do usuário; `core/meme.ts`, feature `meme` no servidor): quem transmite ou quem
-  assiste aciona (atalho global `settings.memeKey`, padrão Ctrl+Alt+G, registrado só durante uma transmissão; botão; G no
-  player) e o servidor avisa todos da transmissão, um GIF por vez (4 s). Quem assiste vê por cima do vídeo (`MemeLayer`);
-  quem transmite, numa janela transparente sem foco nem clique no monitor transmitido (`showMeme` no `main.js`), fora da
-  captura (`setContentProtection`), senão quem assiste veria dois. `settings.memeOnScreen` desliga só essa janela. Arquivos
-  em `ui/public/memes/<nome>.webm` e `.html`.
 - Tela inicial (`Login.tsx`, desde a 1.7.0, a pedido do usuário): só apelido, "Salas ativas" e dois caminhos, "Rede local" e
   "Internet"; cada um abre a sua tela com as abas "Entrar" e "Criar servidor". Na rede local, "Criar servidor" pede o IP e
   sugere os do PC (`localIps` no `main.js`: primeiro a placa que sai para a internet, virtuais e VPN no fim), e "Entrar"
