@@ -736,6 +736,30 @@ function lanIp() {
     for (const i of list || []) if (i.family === "IPv4" && !i.internal && !/vEthernet|VirtualBox|VMware|WSL|Hyper-V/i.test(name)) cands.push(i.address);
   return cands.find(a => /^192\.168\./.test(a)) || cands.find(a => /^10\./.test(a)) || cands.find(a => /^172\.(1[6-9]|2\d|3[01])\./.test(a)) || cands[0] || "127.0.0.1";
 }
+const isMine = (ip) => Object.values(os.networkInterfaces()).flat().some(i => i?.address === ip);
+// IP da placa que o Windows usa para sair para a internet. O connect do UDP só consulta a rota: nenhum pacote sai.
+function routeIp() {
+  return new Promise(resolve => {
+    const sock = require("dgram").createSocket("udp4");
+    const done = (ip) => { try { sock.close(); } catch {} resolve(ip); };
+    sock.once("error", () => done(""));
+    sock.connect(53, "1.1.1.1", () => done(sock.address().address));
+  });
+}
+// IPs deste PC para sugerir ao criar o servidor na rede local: primeiro o mais provável, placas virtuais e VPN no fim
+const VIRTUAL = /vEthernet|VirtualBox|VMware|WSL|Hyper-V|Hamachi|Radmin|ZeroTier|Tailscale|WireGuard|OpenVPN|VPN|\bTAP\b|Loopback/i;
+async function localIps() {
+  // Teste (TRANSMITADA_IPS_FAKE="IP=placa,IP=placa"): finge um PC em várias redes; a primeira é a da internet
+  const fake = (process.env.TRANSMITADA_IPS_FAKE || "").split(",").filter(Boolean).map(x => x.split("="));
+  const nets = fake.length ? fake.map(([address, name]) => [name, [{ family: "IPv4", address, netmask: "255.255.255.0" }]]) : Object.entries(os.networkInterfaces());
+  const route = fake.length ? fake[0][0] : await routeIp(), list = [];
+  for (const [name, addrs] of nets)
+    for (const i of addrs || []) if (i.family === "IPv4" && !i.internal && !i.address.startsWith("169.254."))
+      list.push({ ip: i.address, mask: i.netmask, name, virtual: VIRTUAL.test(name) });
+  const score = (x) => (x.virtual ? 0 : 4) + (x.ip === route ? 2 : 0) + (nat.isPrivate(x.ip) ? 1 : 0);
+  list.sort((a, b) => score(b) - score(a));
+  return list.map((x, n) => ({ ...x, best: n === 0 && !x.virtual }));
+}
 async function publicIp() {
   for (const u of ["https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com"]) {
     try { const r = await fetch(u, { signal: AbortSignal.timeout(6000) }); const t = (await r.text()).trim(); if (/^\d+\.\d+\.\d+\.\d+$/.test(t)) return t; } catch {}
@@ -818,7 +842,7 @@ async function ensureFirewall() {
 
 // Teste (TRANSMITADA_HOST_TEST=1): portas de TRANSMITADA_HOST_PORT/_RTC, sem mexer no roteador nem no firewall
 const HOST_TEST = !!process.env.TRANSMITADA_HOST_TEST;
-async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_PORT || DEFAULT_PORT, rtcPort = +process.env.TRANSMITADA_HOST_RTC || DEFAULT_RTC, lanOnly = false, name = "" } = {}) {
+async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_PORT || DEFAULT_PORT, rtcPort = +process.env.TRANSMITADA_HOST_RTC || DEFAULT_RTC, lanOnly = false, name = "", ip = "" } = {}) {
   if (hosted) return hosted.info;
   const busy = await busyPorts(port, rtcPort);
   if (busy.length) {
@@ -830,7 +854,13 @@ async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_POR
   const s = readSettings();
   // Modo LAN (lanOnly): senha própria, só com números (fácil de falar para quem está do lado)
   password = password || (lanOnly ? s.hostLanPassword || String(crypto.randomInt(100000, 1000000)) : s.hostPassword || crypto.randomBytes(6).toString("base64url"));
-  const lan = lanIp();
+  if (ip && !require("net").isIPv4(ip)) throw new Error("IP inválido. Use só números e pontos, como 192.168.0.10.");
+  // Modo LAN: o IP escolhido na tela. Sem escolha (ligando junto com o app), o da última vez, se ele ainda for deste PC
+  // (um IP digitado que nunca foi daqui, como o de outro roteador, continua valendo)
+  const last = s.hostLanIp && (!s.hostLanIpOwn || isMine(s.hostLanIp)) ? s.hostLanIp : "";
+  const ips = lanOnly ? await localIps() : [];
+  const lan = lanOnly ? ip || last || ips[0]?.ip || lanIp() : lanIp();
+  const own = isMine(lan);
   if (lanOnly && lan === "127.0.0.1") throw new Error("este PC não está em nenhuma rede. Ligue o cabo ou o Wi-Fi e tente de novo.");
   // Modo LAN: não procura o IP público nem mexe no roteador (funciona até sem internet)
   const [pub, firewall, gateway] = await Promise.all([lanOnly ? null : publicIp(), HOST_TEST || ensureFirewall(), lanOnly ? null : gatewayIp(lan)]);
@@ -849,7 +879,7 @@ async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_POR
   const { startServer } = require("./embedded-server.js");
   let srv;
   try {
-    srv = await startServer({ noConfigFile: true, ownerLocal: true, password, port, rtcPort, publicIp: pub || lan, lanIp: lan,
+    srv = await startServer({ noConfigFile: true, ownerLocal: true, password, port, rtcPort, publicIp: pub || lan, lanIp: lan, lanOnly,
       log: (...a) => console.log("[servidor]", ...a) });
   } catch (e) {
     // não ligou: fecha as portas que acabou de abrir no roteador e deixa o próximo require começar do zero
@@ -858,18 +888,17 @@ async function startHosting({ password, port = +process.env.TRANSMITADA_HOST_POR
     throw e;
   }
   const beacon = lanOnly ? lanRooms.answer({ name, port, version: app.getVersion() }) : null;
-  const info = { running: true, lanOnly, name, publicIp: pub, lanIp: lan, port, rtcPort, password, upnp, firewall, address: `${pub || lan}:${port}`,
+  const info = { running: true, lanOnly, name, otherIps: ips.filter(x => !x.virtual && x.ip !== lan).map(x => x.ip), publicIp: pub, lanIp: lan, port, rtcPort, password, upnp, firewall, address: `${pub || lan}:${port}`,
     nat: ports.nat, wanIp: ports.nat === "double" || ports.nat === "cgnat" ? ports.wanIp : undefined, gateway: ports.gateway || null, natWhy: ports.why || "" };
   hosted = { srv, info, ports, beacon };
-  writeSettings({ ...readSettings(), hostEnabled: true, hostLan: lanOnly, [lanOnly ? "hostLanPassword" : "hostPassword"]: password });
+  writeSettings({ ...readSettings(), hostEnabled: true, hostLan: lanOnly, [lanOnly ? "hostLanPassword" : "hostPassword"]: password, ...(lanOnly ? { hostLanIp: lan, hostLanIpOwn: own } : {}) });
   // Se o IP mudar (a operadora troca o público; no modo LAN, o roteador dá outro a este PC), reinicia anunciando o novo
   clearInterval(ipWatch);
   ipWatch = setInterval(async () => {
     if (!hosted) return;
     if (lanOnly) {
       // só troca quando o IP anunciado sumiu deste PC (uma VPN que liga não derruba a sala); sem rede, espera voltar
-      const mine = Object.values(os.networkInterfaces()).flat().some(i => i.address === lan);
-      if (mine || lanIp() === "127.0.0.1") return;
+      if (!own || isMine(lan) || lanIp() === "127.0.0.1") return;
     } else {
       const now = await publicIp();
       if (!now || !hosted || now === hosted.info.publicIp) return;
@@ -905,16 +934,17 @@ ipcMain.handle("host:password", async (_e, password) => {
   password = String(password || "").trim();
   if (password.length < 4 || /\s/.test(password)) return { error: "A senha precisa ter pelo menos 4 caracteres, sem espaços." };
   if (!hosted) return { error: "O servidor não está ligado." };
-  const { port, rtcPort, lanOnly, name } = hosted.info;
+  const { port, rtcPort, lanOnly, name, lanIp: ip } = hosted.info;
   try {
     await stopHosting(true);
-    const info = await startHosting({ password, port, rtcPort, lanOnly, name });
+    const info = await startHosting({ password, port, rtcPort, lanOnly, name, ip });
     console.log("[servidor] senha trocada: servidor reiniciado");
     return info;
   } catch (e) { console.error(e); return { error: e.message }; }
 });
 ipcMain.handle("host:status", () => hosted ? hosted.info : { running: false });
 ipcMain.handle("lan:find", () => lanRooms.find());
+ipcMain.handle("lan:ips", () => localIps());
 app.on("before-quit", (e) => {
   if (hosted) { e.preventDefault(); stopHosting(true).finally(() => app.exit(0)); }
 });

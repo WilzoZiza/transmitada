@@ -113,6 +113,19 @@ function usersList() { return [...clients.values()].filter(c => c.authed).map(c 
   watching: [...c.watching][0] || null, watchingAll: [...c.watching] })); }
 function pushPresence() { broadcast("lives", livesList()); broadcast("users", usersList()); }
 
+// Modo LAN: o PC de quem hospeda pode estar em mais de uma rede (cabo e Wi-Fi, VPN). O IP que serve para cada pessoa é
+// o que ela usou para chegar aqui, então a mídia vai também por ele: assim um IP escolhido errado não deixa ninguém sem vídeo.
+function reachIp(c) {
+  if (!cfg.lanOnly) return "";
+  const ip = isLoopback(c.ip) ? firstLocalIp() : String(c.via || "").replace(/^::ffff:/, "");
+  return /^\d+(\.\d+){3}$/.test(ip) ? ip : "";
+}
+function candidatesFor(c, list) {
+  const ip = reachIp(c);
+  if (!ip) return list;
+  const extra = list.filter(x => x.address !== ip).map(x => ({ ...x, foundation: x.foundation + "via", ip, address: ip }));
+  return [...extra, ...list];
+}
 async function createTransport(client, router) {
   const t = await router.createWebRtcTransport({
     webRtcServer, enableUdp: true, enableTcp: true, preferUdp: true,
@@ -121,7 +134,7 @@ async function createTransport(client, router) {
   client.transports.set(t.id, t);
   t.on("routerclose", () => client.transports.delete(t.id));
   return {
-    id: t.id, iceParameters: t.iceParameters, iceCandidates: t.iceCandidates,
+    id: t.id, iceParameters: t.iceParameters, iceCandidates: candidatesFor(client, t.iceCandidates),
     dtlsParameters: t.dtlsParameters, sctpParameters: t.sctpParameters,
   };
 }
@@ -333,7 +346,7 @@ const methods = {
     for (const v of l.viewers.values()) notify(v.client.ws, "newProducer", { liveId: l.id, kind: "video", slot });
     pushPresence();
     log(`tela nativa ${slot} de ${c.nick}: udp ${t.tuple.localAddress}:${t.tuple.localPort}`);
-    return { id: producer.id, ip: local ? "127.0.0.1" : (cfg.publicIp || firstLocalIp()), port: t.tuple.localPort };
+    return { id: producer.id, ip: local ? "127.0.0.1" : (reachIp(c) || cfg.publicIp || firstLocalIp()), port: t.tuple.localPort };
   },
   // Números do produtor nativo (o app mostra "chegando ao servidor" como no WebRTC)
   async plainStats(c, { slot }) {
@@ -481,7 +494,7 @@ async function startServer(options = {}) {
   const wss = new WebSocketServer({ server, maxPayload: 1_000_000 });
 
   wss.on("connection", (ws, req) => {
-    const c = { id: crypto.randomBytes(6).toString("hex"), nick: "", ws, authed: false, ip: req.socket.remoteAddress || "", cid: null,
+    const c = { id: crypto.randomBytes(6).toString("hex"), nick: "", ws, authed: false, ip: req.socket.remoteAddress || "", via: req.socket.localAddress || "", cid: null,
                 nonce: crypto.randomBytes(16).toString("hex"), transports: new Map(), watching: new Set() };
     clients.set(ws, c);
     notify(ws, "challenge", { nonce: c.nonce });

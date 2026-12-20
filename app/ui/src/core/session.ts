@@ -44,9 +44,8 @@ export async function init() {
   set({ screen: "login" });
   if (appInfo.autotest === "fpsbench") return runAutotest("fpsbench");
   const nick = s.nick || "";
-  if (appInfo.autotest === "rooms" || appInfo.autotest === "loginsettings" || appInfo.autotest === "autostart" || appInfo.autotest === "soundszip" || appInfo.autotest === "soundspack" || appInfo.autotest === "lanview") return runAutotest(appInfo.autotest);   // começam na tela inicial
+  if (appInfo.autotest === "rooms" || appInfo.autotest === "loginsettings" || appInfo.autotest === "autostart" || appInfo.autotest === "soundszip" || appInfo.autotest === "soundspack" || appInfo.autotest === "lanview" || appInfo.autotest === "lanhost") return runAutotest(appInfo.autotest);   // começam na tela inicial
   if (["hostserver", "hostpass", "update"].includes(appInfo.autotest)) return doHost("dono-" + Math.random().toString(36).slice(2, 5));
-  if (appInfo.autotest === "lanhost") return doHost("dono-" + Math.random().toString(36).slice(2, 5), true);
   if (appInfo.autotest) return doLogin(appInfo.autotestServer, appInfo.autotestPassword, appInfo.autotestNick || appInfo.autotest + "-" + Math.random().toString(36).slice(2, 5), false);
   if (s.hostEnabled && s.autoLogin && nick) doHost(nick, !!s.hostLan);
   else if (s.autoLogin && s.server && s.password && nick) doLogin(s.server, s.password, nick, true);
@@ -65,13 +64,14 @@ export async function doLogin(server: string, pass: string, nick: string, rememb
   finally { set({ loginBusy: "" }); }
 }
 // lanOnly = modo LAN: só para quem está na mesma rede (não mexe no roteador; a sala aparece sozinha para eles)
-export async function doHost(nick: string, lanOnly = false) {
+// ip = o escolhido na tela "Criar servidor" (vazio: o da última vez ou o recomendado)
+export async function doHost(nick: string, lanOnly = false, ip = "") {
   nick = nick.trim();
   set({ loginError: "" });
   if (!nick) { set({ loginError: "Escolha um apelido primeiro." }); return; }
   set({ loginBusy: lanOnly ? "hostlan" : "host" });
   try {
-    const info = await T.hostStart({ lanOnly, name: nick });
+    const info = await T.hostStart({ lanOnly, name: nick, ip });
     if (info.error) throw new Error(info.error);
     const r = await conn.open(`127.0.0.1:${info.port}`, info.password, nick);
     await saveSettings({ nick, autoLogin: true });
@@ -90,7 +90,7 @@ export async function copyInvite() { await T.copy(inviteText()); toast("Convite 
 function enterApp(r: any) {
   set({ screen: "app", connected: true, nick: conn.nick, lives: r.lives || [], users: r.users || [], panel: "home" });
   applyShortcutSetting(true);   // registra o atalho global salvo (se estiver ligado)
-  if (!["rooms", "lanview"].includes(get().appInfo.autotest)) runAutotest(get().appInfo.autotest);   // esses já estão rodando
+  if (!["rooms", "lanview", "lanhost"].includes(get().appInfo.autotest)) runAutotest(get().appInfo.autotest);   // esses já estão rodando
 }
 export async function logout() {
   if (L) await stopLive();

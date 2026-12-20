@@ -3,7 +3,6 @@ import * as React from "react";
 import { DoorOpen, X, CircleNotch, ArrowsLeftRight, Lock, WifiHigh } from "@phosphor-icons/react";
 import { useApp, type RoomStatus } from "@/core/store";
 import { activeRooms, forgetRoom, refreshRooms, roomLabel, roomUrl, watchRooms } from "@/core/rooms";
-import { watchLan } from "@/core/lan";
 import { switchRoom } from "@/core/session";
 import { conn } from "@/core/conn";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -58,8 +57,11 @@ export function RoomRow({ room, onPick, busy, current, label }: { room: RoomStat
 const lanUrl = (r: { address: string; port: number }) => roomUrl(`${r.address}:${r.port}`);
 export function LoginLan({ onPick }: { onPick: (r: RoomStatus) => void }) {
   const lan = useApp(s => s.lanRooms), rooms = useApp(s => s.rooms), busy = useApp(s => s.loginBusy);
-  React.useEffect(() => watchLan(), []);
-  if (!lan.length) return null;
+  if (!lan.length) return (
+    <p className="chamfer-sm flex items-center gap-2.5 rounded-lg border border-dashed p-3 text-xs leading-snug text-muted-foreground" data-slot="lan-empty">
+      <CircleNotch size={16} className="shrink-0 animate-spin" /> Procurando salas… Quando alguém da sua rede criar um servidor, ele aparece aqui.
+    </p>
+  );
   return (
     <div className="flex flex-col gap-1.5" data-slot="lan-rooms">
       <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><WifiHigh size={14} /> Na sua rede</div>
@@ -74,12 +76,11 @@ export function LoginLan({ onPick }: { onPick: (r: RoomStatus) => void }) {
   );
 }
 
-// Tela inicial: lista discreta acima do formulário. Some quando nenhuma sala salva está ativa.
+// Tela inicial: lista discreta, para voltar com um clique a uma sala já usada (da internet ou da rede local). Some quando nenhuma sala salva está ativa.
 export function LoginRooms({ onPick }: { onPick: (r: RoomStatus) => void }) {
-  const rooms = useApp(s => s.rooms), busy = useApp(s => s.loginBusy), lan = useApp(s => s.lanRooms);
+  const rooms = useApp(s => s.rooms), busy = useApp(s => s.loginBusy);
   React.useEffect(() => watchRooms(), []);
-  const onLan = new Set(lan.map(lanUrl));   // essas já aparecem em "Na sua rede"
-  const on = activeRooms(rooms).filter(r => !onLan.has(r.url));
+  const on = activeRooms(rooms);
   const checking = rooms.some(r => r.status === "checking");
   if (!on.length && !checking) return null;
   return (

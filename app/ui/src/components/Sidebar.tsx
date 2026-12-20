@@ -80,6 +80,7 @@ export function Sidebar() {
           {host.lanOnly && <>
             <p className="text-xs text-muted-foreground">Senha: <span className="select-text font-mono text-sm font-semibold text-foreground">{host.password}</span></p>
             <p className="text-[11px] leading-snug text-muted-foreground">Só entra quem está na sua rede. A sala aparece sozinha na tela inicial deles.</p>
+            {!!host.otherIps?.length && <p className="text-[11px] leading-snug text-muted-foreground">Não conectou? Este PC também atende em <span className="select-text font-mono text-foreground">{host.otherIps.join(", ")}</span>.</p>}
           </>}
           <HostNetworkNotes host={host} />
           <div className="flex gap-1.5">

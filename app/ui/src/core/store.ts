@@ -10,7 +10,9 @@ export type HostInfo = { running: boolean; publicIp?: string | null; lanIp?: str
   /** rede: "direct" (ok), "cgnat" (operadora divide o IP), "double" (modem + roteador), "unknown" */
   nat?: "direct" | "cgnat" | "double" | "unknown"; wanIp?: string; gateway?: string | null; natWhy?: string;
   /** modo LAN: só a rede local (sem IP público nem roteador) */
-  lanOnly?: boolean; name?: string };
+  lanOnly?: boolean; name?: string;
+  /** modo LAN: os outros IPs deste PC (cabo e Wi-Fi ao mesmo tempo), que também servem para entrar */
+  otherIps?: string[] };
 // Tela recebida: `key` = "<liveId>:<espaço>" (quem assiste pode estar em várias transmissões ao mesmo tempo)
 export type Tile = { key: string; liveId: string; slot: string; label: string; on: boolean; stream: MediaStream; trackId: string; consumerId: string };
 export type Overlay = { text: string; spinner?: boolean; back?: boolean };

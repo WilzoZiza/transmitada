@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld("transmitada", {
   hostPassword: (password) => ipcRenderer.invoke("host:password", password),
   hostStatus: () => ipcRenderer.invoke("host:status"),
   lanFind: () => ipcRenderer.invoke("lan:find"),
+  lanIps: () => ipcRenderer.invoke("lan:ips"),
   onHostChanged: (fn) => ipcRenderer.on("host:changed", (_e, d) => fn(d)),
   copy: (text) => ipcRenderer.invoke("clipboard:write", text),
   soundGet: (name) => ipcRenderer.invoke("sounds:get", name),

@@ -29,3 +29,13 @@ export function watchLan() {
   const t = setInterval(refreshLan, 3000);
   return () => clearInterval(t);
 }
+
+// ---------------------------------------------------------------- IPs
+// IP deste PC (main.js, localIps): best = recomendado, virtual = VPN ou máquina virtual
+export type LocalIp = { ip: string; mask: string; name: string; virtual: boolean; best: boolean };
+export const hostOf = (server: string) => server.trim().replace(/^wss?:\/\//i, "").split(/[:/]/)[0];
+export const isIp = (ip: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip.split(".").every(n => +n < 256);
+export const isLanServer = (server: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(hostOf(server));
+const num = (ip: string) => ip.split(".").reduce((a, n) => a * 256 + +n, 0);
+// O IP está na mesma rede de alguma placa deste PC?
+export const onMyNetwork = (ip: string, mine: LocalIp[]) => mine.some(m => ((num(ip) ^ num(m.ip)) & num(m.mask)) === 0);

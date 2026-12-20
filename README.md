@@ -19,26 +19,28 @@ Transmita a tela do seu PC para os amigos, em alta qualidade, sem depender do Di
 - **Lista de quem está ao vivo**: abriu, clicou, assistiu.
 - **Salas ativas**: os servidores em que você já entrou aparecem na tela inicial (só os que estão no ar, com quem está
   lá), e dá para trocar de sala pela barra lateral.
-- **Modo LAN**: hospede só para quem está na mesma rede. Não mexe no roteador, funciona até sem internet e a sala
-  aparece sozinha na tela inicial dos amigos.
+- **Modo LAN**: crie um servidor só para quem está na mesma rede. Não mexe no roteador, funciona até sem internet, o app
+  sugere o IP e a sala aparece sozinha para os amigos.
 - **Fica na bandeja do Windows** (os ícones perto do relógio): fechar a janela não derruba a transmissão.
 - **Atualiza sozinho** e mostra as novidades de cada versão no menu, sem atrapalhar. Tem temas de cores.
 
 ## Como usar
-1. Uma pessoa do grupo **hospeda**: clica em *Hospedar servidor neste PC*. O PC dela vira o "ponto de encontro" do
-   grupo, e o app gera um **convite** (endereço + senha).
-2. Ela manda o convite no Discord ou no WhatsApp. Os outros colam o convite no campo *Servidor*, escolhem um apelido
-   e clicam em *Entrar*.
+1. Uma pessoa do grupo **hospeda**: escolhe um apelido, clica em *Internet* e, na aba *Criar servidor*, em *Criar
+   servidor*. O PC dela vira o "ponto de encontro" do grupo, e o app gera um **convite** (endereço + senha).
+2. Ela manda o convite no Discord ou no WhatsApp. Os outros escolhem um apelido, clicam em *Internet*, colam o convite
+   no campo *Servidor* e clicam em *Entrar*.
 3. Pronto: clique em *Transmitir minha tela* ou em quem está ao vivo para assistir.
 
 Só **uma pessoa** precisa hospedar. Todo o resto só entra.
 
 ### Todo mundo na mesma rede (LAN)
-1. Quem hospeda escolhe um apelido e clica em *Na rede local*. O cartão *Seu servidor* mostra o endereço e uma senha de
-   6 números.
-2. Os outros abrem o Transmit: a sala aparece em *Na sua rede*. É só clicar nela e digitar a senha.
+1. Quem hospeda clica em *Rede local* e abre a aba *Criar servidor*. O app sugere os IPs do PC; se houver mais de um,
+   escolha o que começa igual ao dos amigos (por exemplo, todos com `192.168.0.`). O cartão *Seu servidor* mostra o
+   endereço e uma senha de 6 números.
+2. Os outros clicam em *Rede local*: a sala aparece em *Na sua rede*. É só clicar nela e digitar a senha.
 
-Se a sala não aparecer, digite o endereço do cartão no campo *Servidor*. Wi-Fi de visitantes e alguns roteadores não
+Se a sala não aparecer, digite o IP do cartão. Se o app avisar que o IP é de outra rede, os dois PCs estão em roteadores
+diferentes: ligue os dois no mesmo. Wi-Fi de visitantes e alguns roteadores não
 deixam um aparelho falar com o outro: nesse caso, use a rede principal ou o cabo.
 
 ### Os amigos não conseguem entrar?
@@ -54,7 +56,8 @@ ninguém: veja o [GUIA-SERVIDOR.md](GUIA-SERVIDOR.md).
 ## Histórico de versões
 | Versão | O que mudou |
 |---|---|
-| **1.6.0** | Modo LAN: hospedar só para quem está na mesma rede, sem mexer no roteador; a sala aparece sozinha para os amigos. |
+| **1.7.0** | Tela inicial nova, com *Rede local* e *Internet* separadas; ao criar o servidor na rede local, você escolhe o IP entre as sugestões. |
+| 1.6.0 | Modo LAN: hospedar só para quem está na mesma rede, sem mexer no roteador; a sala aparece sozinha para os amigos. |
 | 1.5.0 | Modo leve (era o Rustmit): a tela vai direto da placa de vídeo e o app usa bem menos processador. Mouse separado no Jogar junto (beta). |
 | 1.4.0 | Novo nome: Transmit. Mixer de quem assiste (volume de cada app), sons de aviso começando em 5% e pacote de sons opcional. |
 | 1.3.0 | Novidades de cada versão no menu, seletor de salas ativas e cursor de jogo só no que está sendo transmitido. Modo Bapo removido. |

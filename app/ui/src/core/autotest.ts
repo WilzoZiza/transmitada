@@ -15,6 +15,13 @@ import { grantInput, leaveInput, cursors, hook } from "./input";
 const screens = async () => { const srcs = await T.getSources(); return { srcs, screens: srcs.filter((s: any) => s.type === "screen") }; };
 const firstLive = async () => { while (!get().lives.length) await sleep(500); return get().lives[0]; };
 
+// Digitar num campo do React e trocar de aba (o Radix troca no mousedown) como uma pessoa faria
+function fillInput(sel: string, v: string) {
+  const el = document.querySelector(sel) as HTMLInputElement | null; if (!el) return log("campo não existe:", sel);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const openTab = (n: number) => document.querySelectorAll("[data-slot='login'] [role='tab']")[n]?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+
 export async function runAutotest(kind: string) {
   if (!kind) return;
   try {
@@ -512,7 +519,28 @@ export async function runAutotest(kind: string) {
     } else if (kind === "lanhost") {
       // Modo LAN, quem hospeda (usar com TRANSMITADA_HOST_TEST=1): cartão "Seu servidor · LAN" e transmite para o lanview
       // (a senha gerada é trocada pela TRANSMITADA_PASSWORD: o servidor reinicia e precisa continuar só na LAN)
-      await sleep(1500);
+      // TRANSMITADA_SERVER = IP digitado no lugar da sugestão (um IP errado não pode deixar ninguém sem vídeo)
+      const el = (q: string) => document.querySelector(q) as HTMLElement | null;
+      await sleep(1200); await T.shot("tela-inicial");
+      el("[data-slot='go-lan']")?.click(); await sleep(100);
+      log("LAN sem apelido:", el("[data-slot='login-error']")?.textContent, "| tela:", el("[data-slot='login']")?.dataset.path);
+      fillInput("#nk", "dono-" + Math.random().toString(36).slice(2, 5)); await sleep(50);
+      el("[data-slot='go-net']")?.click(); await sleep(300); await T.shot("internet-entrar");
+      openTab(1); await sleep(300); await T.shot("internet-criar");
+      el("[aria-label='Voltar']")?.click(); await sleep(100);
+      el("[data-slot='go-lan']")?.click(); await sleep(500);
+      fillInput("#srv", "10.123.45.67"); await sleep(100); await T.shot("lan-entrar");
+      log("LAN aviso de outra rede:", /outra rede/.test(el("[data-slot='login']")?.textContent || ""));
+      openTab(1); await sleep(500); await T.shot("lan-criar");
+      log("LAN IP sugerido:", (el("#hostip") as HTMLInputElement | null)?.value, "| sugestões:", [...document.querySelectorAll("[data-slot='ip-suggestions'] button")].map(b => b.textContent).join(" ; "));
+      fillInput("#hostip", "999.1.1"); await sleep(100);
+      log("LAN IP inválido trava o botão:", (el("[data-slot='host-lan']") as HTMLButtonElement | null)?.disabled);
+      el("[data-slot='ip-suggestions'] button")?.click(); await sleep(50);
+      const other = get().appInfo.autotestServer;
+      if (other) { fillInput("#hostip", other); await sleep(200); await T.shot("lan-criar-outro"); }
+      el("[data-slot='host-lan']")?.click();
+      while (get().screen !== "app") await sleep(100);
+      await sleep(1000);
       const pin = get().host?.password || "";
       let back = 0;   // várias trocas seguidas: as portas precisam estar livres toda vez que o servidor religa
       for (const pw of ["troca-1", "troca-2", "troca-3", "troca-4", "troca-5", get().appInfo.autotestPassword]) if (await changeHostPassword(pw)) back++;
@@ -527,15 +555,12 @@ export async function runAutotest(kind: string) {
       while (!get().lanRooms.length) await sleep(100);
       const r = get().lanRooms[0];
       log("LAN achou:", r.name, `${r.address}:${r.port}`, `em ${Math.round(performance.now() - t0)} ms`);
-      await sleep(300); await T.shot("lan-login");
+      fillInput("#nk", "lanview"); await sleep(300); await T.shot("inicial-com-sala");
+      (document.querySelector("[data-slot='go-lan']") as HTMLElement | null)?.click(); await sleep(500); await T.shot("lan-salas");
       (document.querySelector("[data-slot='lan-rooms'] [role='button']") as HTMLElement | null)?.click();
       await sleep(200);
       log("LAN clicou: servidor =", (document.querySelector("#srv") as HTMLInputElement).value, "| foco na senha:", document.activeElement?.id === "pw");
-      const type = (id: string, v: string) => {
-        const el = document.querySelector(id) as HTMLInputElement;
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true }));
-      };
-      type("#pw", get().appInfo.autotestPassword); type("#nk", "lanview"); await sleep(100);
+      fillInput("#pw", get().appInfo.autotestPassword); await sleep(100);
       (document.querySelector("form button[type='submit']") as HTMLElement | null)?.click();
       while (get().screen !== "app") await sleep(100);
       log("LAN entrou em", conn.url);
