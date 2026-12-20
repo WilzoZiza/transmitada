@@ -50,6 +50,9 @@ npx tsc --noEmit -p tsconfig.json   # checar tipos (os erros em components/ui/ p
   (até a 1.4.5) ou a `rustmit_hook.dll` da branch `rustmit`, rodar o `build:engine` de novo (a pasta `pad-helper` antiga
   não é mais usada).
 - O repositório é LF: Python no Windows reescreve o arquivo inteiro com CRLF (abrir com `newline=""` ou em binário).
+- `app/build/vc-runtime.js` (afterPack) põe as DLLs do Visual C++ ao lado do `mediasoup-worker.exe`: sem elas, num PC
+  que não tem o redistribuível, hospedar falhava com o código 3221225781 (até a 1.6.0). O build para se elas faltarem
+  ou forem mais velhas que o compilador do worker.
 - Instalador: gerar no **C:** (o D: já ficou cheio):
   `npx electron-builder --win nsis --publish never "-c.directories.output=$(cygpath -w "$LOCALAPPDATA")\transmitada-build"`
 
